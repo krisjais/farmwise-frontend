@@ -1,0 +1,75 @@
+@import "tailwindcss";
+
+:root {
+  --fw-paper: #F8F7F1;
+  --fw-surface: #FFFFFF;
+  --fw-raised: #EFECE3;
+  --fw-sage: #E5EFE7;
+  --fw-ink: #10263B;
+  --fw-ink-secondary: #3D5265;
+  --fw-ink-muted: #5C6F82;
+  --fw-teal: #00665C;
+  --fw-teal-hover: #00524A;
+  --fw-leaf: #4EA808;
+  --fw-positive: #15803D;
+  --fw-caution: #B45309;
+  --fw-loss: #B91C1C;
+  --fw-hairline: rgba(16, 38, 59, 0.11);
+  --fw-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html {
+  background-color: var(--fw-paper);
+  color: var(--fw-ink);
+  font-family: "Source Sans 3", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  background-color: var(--fw-paper);
+  color: var(--fw-ink);
+  font-size: 17px;
+  line-height: 1.55;
+  overflow-x: hidden;
+}
+
+.font-serif-editorial {
+  font-family: "Source Serif 4", "Noto Sans Devanagari", Georgia, serif;
+}
+
+.font-mono-figures {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Focus ring for WCAG AA keyboard accessibility */
+:focus-visible {
+  outline: 2px solid var(--fw-teal);
+  outline-offset: 2px;
+}
+
+/* Subtle entrance animation respecting reduced motion */
+@keyframes fwFadeRise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.fw-enter {
+  animation: fwFadeRise 380ms var(--fw-ease) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fw-enter {
+    animation: none;
+  }
+}
