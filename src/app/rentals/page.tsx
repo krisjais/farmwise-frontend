@@ -1,9 +1,11 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { MapPin, CheckCircle2, X, AlertCircle } from "lucide-react";
+import React, { Suspense, useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { MapPin, CheckCircle2, X, AlertCircle, LogIn } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { SectionBanner } from "@/components/DashboardWidgets";
 import { useFarmWise } from "@/components/FarmWiseProvider";
 import { formatINR } from "@/domain";
 
@@ -36,29 +38,70 @@ interface AssetItem {
 }
 
 export default function RentalsPage() {
+  return (
+    <Suspense fallback={<AppShell><div className="dash-card p-6 text-[14px] text-[#5C728A]">Loading rentals...</div></AppShell>}>
+      <RentalsContent />
+    </Suspense>
+  );
+}
+
+function RentalsContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { user, demoLogin, t } = useFarmWise();
 
-  const [category, setCategory] = useState("all");
+  const initialCategory = searchParams.get("category") ?? "all";
+  const requestedAssetId = searchParams.get("asset");
+
+  const [category, setCategory] = useState(initialCategory);
   const [assets, setAssets] = useState<AssetItem[]>([]);
   const [selectedAsset, setSelectedAsset] = useState<AssetItem | null>(null);
-  const [startDate, setStartDate] = useState("2026-12-12");
-  const [endDate, setEndDate] = useState("2026-12-13");
+  const [startDate, setStartDate] = useState(searchParams.get("startDate") ?? "2026-12-12");
+  const [endDate, setEndDate] = useState(searchParams.get("endDate") ?? "2026-12-13");
   const [consentChecked, setConsentChecked] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    const cat = searchParams.get("category");
+    if (cat && ["all", "pipes", "pump", "tractor"].includes(cat)) {
+      setCategory(cat);
+    }
+  }, [searchParams]);
 
   const loadAssets = useCallback(async () => {
     const res = await fetch(`/api/v1/assets?category=${encodeURIComponent(category)}`);
     if (res.ok) {
       const data = await res.json();
-      setAssets(data.assets ?? []);
+      const loaded = (data.assets ?? []) as AssetItem[];
+      setAssets(loaded);
+      // Resume prior selection returned from sign-in or query param
+      const pendingRaw = typeof window !== "undefined" ? window.sessionStorage.getItem("fw_pending_rental") : null;
+      let targetId = requestedAssetId;
+      if (!targetId && pendingRaw) {
+        try {
+          const parsed = JSON.parse(pendingRaw);
+          targetId = parsed.assetId;
+          if (parsed.startDate) setStartDate(parsed.startDate);
+          if (parsed.endDate) setEndDate(parsed.endDate);
+        } catch {
+          // ignore
+        }
+      }
+      if (targetId) {
+        const match = loaded.find((a) => a.id === targetId);
+        if (match) setSelectedAsset(match);
+      }
     }
-  }, [category]);
+  }, [category, requestedAssetId]);
 
   useEffect(() => {
     loadAssets();
   }, [loadAssets]);
+
+  const preserveAndSignInHref = selectedAsset
+    ? `/login?next=${encodeURIComponent(`/rentals?asset=${selectedAsset.id}&startDate=${startDate}&endDate=${endDate}`)}`
+    : `/login?next=${encodeURIComponent(`/rentals?category=${category}`)}`;
 
   const handleRequestBooking = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -66,7 +109,14 @@ export default function RentalsPage() {
     setErrorMsg(null);
 
     if (!user) {
-      await demoLogin("u_meera");
+      if (typeof window !== "undefined") {
+        window.sessionStorage.setItem(
+          "fw_pending_rental",
+          JSON.stringify({ assetId: selectedAsset.id, startDate, endDate })
+        );
+      }
+      router.push(preserveAndSignInHref);
+      return;
     }
 
     setSubmitting(true);
@@ -107,6 +157,9 @@ export default function RentalsPage() {
         return;
       }
 
+      if (typeof window !== "undefined") {
+        window.sessionStorage.removeItem("fw_pending_rental");
+      }
       setSelectedAsset(null);
       router.push("/bookings");
     } finally {
@@ -116,21 +169,14 @@ export default function RentalsPage() {
 
   return (
     <AppShell>
-      <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-8 space-y-8">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div>
-            <p className="text-[13px] font-medium text-[#00665C] mb-1">
-              Step 4 · Verified community rentals
-            </p>
-            <h1 className="font-serif-editorial text-[32px] leading-[1.15] font-medium text-[#10263B]">
-              Rent equipment for less than local rates
-            </h1>
-            <p className="text-[15px] text-[#3D5265] mt-1">
-              Every listing is checked against at least three independent local quotes. Farmers pay owners directly.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
+      <div className="space-y-6 fw-enter">
+        <SectionBanner
+          eyebrow="Step 4 · Verified community rentals"
+          title="Rent equipment for less than local rates"
+          subtitle="Every listing is checked against at least three independent local quotes. Farmers pay owners directly."
+          art="rentals"
+        >
+          <div className="flex flex-wrap gap-1.5">
             {[
               { id: "all", label: "All equipment" },
               { id: "pipes", label: "Irrigation pipes" },
@@ -141,74 +187,77 @@ export default function RentalsPage() {
                 key={cat.id}
                 type="button"
                 onClick={() => setCategory(cat.id)}
-                className={`h-10 px-4 rounded-[8px] text-[14px] font-medium transition-colors ${
+                className={`h-9 px-3.5 rounded-lg text-[13px] font-semibold transition-colors cursor-pointer ${
                   category === cat.id
-                    ? "bg-[#10263B] text-[#FFFFFF]"
-                    : "bg-[#FFFFFF] border border-[#10263B]/12 text-[#3D5265] hover:bg-[#EFECE3]"
+                    ? "bg-[#062756] text-white"
+                    : "bg-white border border-[#DCE7E1] text-[#334E68] hover:bg-[#E0F2EF] hover:text-[#007A6E]"
                 }`}
               >
                 {cat.label}
               </button>
             ))}
           </div>
-        </div>
+        </SectionBanner>
 
         {/* Listings Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {assets.map((asset) => (
             <div
               key={asset.id}
-              className="rounded-[14px] bg-[#FFFFFF] border border-[#10263B]/12 overflow-hidden flex flex-col"
+              className="dash-card overflow-hidden flex flex-col"
             >
-              <div className="aspect-[16/10] bg-[#EFECE3] border-b border-[#10263B]/10 overflow-hidden">
+              <div className="aspect-[16/10] bg-[#EEF5F2] border-b border-[#DCE7E1] overflow-hidden relative">
                 <img
                   src={asset.photoUrl}
                   alt={asset.title}
                   className="w-full h-full object-cover"
                 />
+                <span className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-[#062756]/90 text-white text-[11px] font-semibold">
+                  Save {asset.eligibility.savingPct}%
+                </span>
               </div>
 
               <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
                 <div className="space-y-2">
-                  <div className="flex items-center gap-1.5 text-[13px] text-[#5C6F82]">
-                    <MapPin className="w-3.5 h-3.5 text-[#00665C]" strokeWidth={1.5} />
+                  <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#007A6E]">
+                    <MapPin className="w-3.5 h-3.5" strokeWidth={1.75} />
                     <span>{asset.villageName}</span>
                   </div>
-                  <h2 className="font-serif-editorial text-[21px] font-medium text-[#10263B]">
+                  <h2 className="text-[19px] font-bold text-[#062756]">
                     {asset.title}
                   </h2>
-                  <p className="text-[13px] text-[#5C6F82]">
+                  <p className="text-[12px] text-[#5C728A]">
                     Owner: {asset.ownerName} ·{" "}
                     {Object.entries(asset.specs)
-                      .map(([k, v]) => `${v}`)
+                      .map(([_, v]) => `${v}`)
                       .join(" · ")}
                   </p>
                 </div>
 
                 {/* Full price first + savings */}
-                <div className="rounded-[10px] bg-[#F8F7F1] border border-[#10263B]/10 p-4 space-y-2">
+                <div className="rounded-xl bg-[#F4F8F6] border border-[#DCE7E1] p-4 space-y-2">
                   <div className="flex items-baseline justify-between">
-                    <span className="text-[13px] text-[#5C6F82]">All-in daily total</span>
-                    <span className="font-mono-figures text-[24px] font-medium text-[#10263B]">
+                    <span className="text-[12px] font-medium text-[#5C728A]">All-in daily total</span>
+                    <span className="font-mono-figures text-[22px] font-bold text-[#062756]">
                       {formatINR(asset.eligibility.totalPaise)}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between text-[13px]">
-                    <span className="text-[#5C6F82]">
+                  <div className="flex items-center justify-between text-[12px]">
+                    <span className="text-[#5C728A]">
                       Local median ({asset.eligibility.quoteCount} quotes)
                     </span>
-                    <span className="font-mono-figures text-[#5C6F82] line-through">
+                    <span className="font-mono-figures text-[#5C728A] line-through">
                       {formatINR(asset.eligibility.referencePaise)}
                     </span>
                   </div>
-                  <div className="pt-2 border-t border-[#10263B]/10 flex items-center justify-between text-[14px] font-medium text-[#00665C]">
+                  <div className="pt-2 border-t border-[#DCE7E1] flex items-center justify-between text-[13px] font-bold text-[#4EA808]">
                     <span>You save</span>
-                    <span className="font-mono-figures">
+                    <span className="font-mono-figures px-2 py-0.5 rounded-full bg-[#ECFAD9]">
                       {formatINR(asset.eligibility.savingPaise)} ({asset.eligibility.savingPct}%)
                     </span>
                   </div>
                   {asset.eligibility.refundableDepositPaise > 0 && (
-                    <p className="text-[12px] text-[#5C6F82]">
+                    <p className="text-[11px] text-[#5C728A]">
                       + {formatINR(asset.eligibility.refundableDepositPaise)} refundable deposit in cash due
                     </p>
                   )}
@@ -221,7 +270,7 @@ export default function RentalsPage() {
                     setConsentChecked(false);
                     setSelectedAsset(asset);
                   }}
-                  className="w-full h-11 rounded-[8px] bg-[#00665C] hover:bg-[#00524A] text-[#FFFFFF] text-[15px] font-medium transition-colors"
+                  className="w-full h-10 rounded-lg bg-[#007A6E] hover:bg-[#006157] text-white text-[14px] font-semibold transition-colors cursor-pointer"
                 >
                   {t.seeAllCharges} &amp; {t.askToRent}
                 </button>
@@ -232,114 +281,144 @@ export default function RentalsPage() {
 
         {/* Receipt-Style Quote & Request Modal */}
         {selectedAsset && (
-          <div className="fixed inset-0 z-50 bg-[#10263B]/45 flex items-center justify-center p-4">
-            <div className="w-full max-w-lg rounded-[16px] bg-[#FFFFFF] border border-[#10263B]/15 shadow-xl overflow-hidden">
-              <div className="px-5 py-4 bg-[#F8F7F1] border-b border-[#10263B]/10 flex items-center justify-between">
-                <h2 className="font-serif-editorial text-[20px] font-medium text-[#10263B]">
+          <div className="fixed inset-0 z-50 bg-[#062756]/45 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="w-full max-w-lg rounded-2xl bg-white border border-[#DCE7E1] shadow-xl overflow-hidden">
+              <div className="px-5 py-4 bg-[#062756] text-white flex items-center justify-between">
+                <h2 className="text-[17px] font-bold">
                   Request rental · {selectedAsset.title}
                 </h2>
                 <button
                   type="button"
                   onClick={() => setSelectedAsset(null)}
-                  className="w-9 h-9 rounded-[8px] hover:bg-[#EFECE3] flex items-center justify-center"
+                  className="w-8 h-8 rounded-lg hover:bg-white/10 flex items-center justify-center cursor-pointer"
                   aria-label="Close"
                 >
-                  <X className="w-5 h-5" strokeWidth={1.5} />
+                  <X className="w-5 h-5" strokeWidth={1.75} />
                 </button>
               </div>
 
               <form onSubmit={handleRequestBooking} className="p-5 space-y-5">
                 {errorMsg && (
-                  <div className="rounded-[8px] bg-[#FEF2F2] border border-[#B91C1C]/25 p-3 text-[14px] text-[#B91C1C] flex items-start gap-2">
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.5} />
+                  <div className="rounded-lg bg-[#FEE2E2] border border-[#FECACA] p-3 text-[13px] text-[#DC2626] flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.75} />
                     <span>{errorMsg}</span>
                   </div>
                 )}
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[13px] font-medium text-[#5C6F82] mb-1">Start date</label>
+                    <label className="block text-[12px] font-semibold text-[#5C728A] mb-1">Start date</label>
                     <input
                       type="date"
                       required
                       value={startDate}
                       onChange={(e) => setStartDate(e.target.value)}
-                      className="w-full h-10 px-3 rounded-[8px] bg-[#F8F7F1] border border-[#10263B]/15 text-[15px]"
+                      className="w-full h-10 px-3 rounded-lg bg-[#F4F8F6] border border-[#DCE7E1] text-[14px] text-[#062756]"
                     />
                   </div>
                   <div>
-                    <label className="block text-[13px] font-medium text-[#5C6F82] mb-1">End date (exclusive)</label>
+                    <label className="block text-[12px] font-semibold text-[#5C728A] mb-1">End date (exclusive)</label>
                     <input
                       type="date"
                       required
                       value={endDate}
                       onChange={(e) => setEndDate(e.target.value)}
-                      className="w-full h-10 px-3 rounded-[8px] bg-[#F8F7F1] border border-[#10263B]/15 text-[15px]"
+                      className="w-full h-10 px-3 rounded-lg bg-[#F4F8F6] border border-[#DCE7E1] text-[14px] text-[#062756]"
                     />
                   </div>
                 </div>
 
                 {/* Receipt Breakdown */}
-                <div className="rounded-[10px] bg-[#F8F7F1] border border-[#10263B]/10 p-4 space-y-2 text-[14px]">
+                <div className="rounded-xl bg-[#F4F8F6] border border-[#DCE7E1] p-4 space-y-2 text-[13px]">
                   <div className="flex justify-between">
-                    <span className="text-[#5C6F82]">Base hire</span>
-                    <span className="font-mono-figures">{formatINR(selectedAsset.charges.baseRatePaise)}</span>
+                    <span className="text-[#5C728A]">Base hire</span>
+                    <span className="font-mono-figures text-[#062756]">{formatINR(selectedAsset.charges.baseRatePaise)}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-[#5C6F82]">Delivery</span>
-                    <span className="font-mono-figures">{formatINR(selectedAsset.charges.deliveryPaise)}</span>
+                    <span className="text-[#5C728A]">Delivery</span>
+                    <span className="font-mono-figures text-[#062756]">{formatINR(selectedAsset.charges.deliveryPaise)}</span>
                   </div>
                   {selectedAsset.charges.fuelPaise > 0 && (
                     <div className="flex justify-between">
-                      <span className="text-[#5C6F82]">Fuel</span>
-                      <span className="font-mono-figures">{formatINR(selectedAsset.charges.fuelPaise)}</span>
+                      <span className="text-[#5C728A]">Fuel</span>
+                      <span className="font-mono-figures text-[#062756]">{formatINR(selectedAsset.charges.fuelPaise)}</span>
                     </div>
                   )}
                   {selectedAsset.charges.operatorPaise > 0 && (
                     <div className="flex justify-between">
-                      <span className="text-[#5C6F82]">Operator</span>
-                      <span className="font-mono-figures">{formatINR(selectedAsset.charges.operatorPaise)}</span>
+                      <span className="text-[#5C728A]">Operator</span>
+                      <span className="font-mono-figures text-[#062756]">{formatINR(selectedAsset.charges.operatorPaise)}</span>
                     </div>
                   )}
-                  <div className="pt-2 border-t border-[#10263B]/10 flex justify-between font-medium text-[#10263B] text-[16px]">
+                  <div className="pt-2 border-t border-[#DCE7E1] flex justify-between font-bold text-[#062756] text-[15px]">
                     <span>All-in rental total (1 day)</span>
-                    <span className="font-mono-figures">{formatINR(selectedAsset.eligibility.totalPaise)}</span>
+                    <span className="font-mono-figures text-[#007A6E]">{formatINR(selectedAsset.eligibility.totalPaise)}</span>
                   </div>
                   {selectedAsset.charges.refundableDepositPaise > 0 && (
-                    <div className="flex justify-between text-[#5C6F82]">
+                    <div className="flex justify-between text-[#5C728A]">
                       <span>Refundable deposit (cash due at handover)</span>
                       <span className="font-mono-figures">{formatINR(selectedAsset.charges.refundableDepositPaise)}</span>
                     </div>
                   )}
                 </div>
 
-                <label className="flex items-start gap-2.5 text-[14px] text-[#3D5265] cursor-pointer">
+                <label className="flex items-start gap-2.5 text-[13px] text-[#334E68] cursor-pointer">
                   <input
                     type="checkbox"
                     required
                     checked={consentChecked}
                     onChange={(e) => setConsentChecked(e.target.checked)}
-                    className="mt-1 w-4 h-4 accent-[#00665C]"
+                    className="mt-1 w-4 h-4 accent-[#007A6E]"
                   />
                   <span>
                     I understand this is a request (dates are reserved only when {selectedAsset.ownerName} accepts) and payment is made directly to the owner.
                   </span>
                 </label>
 
+                {!user && (
+                  <div className="rounded-xl bg-[#F4F8F6] border border-[#DCE7E1] p-3.5 text-[13px] text-[#062756] flex flex-wrap items-center justify-between gap-2">
+                    <span>Sign in to send this rental request with your dates saved.</span>
+                    <div className="flex items-center gap-2">
+                      <Link
+                        href={preserveAndSignInHref}
+                        onClick={() => {
+                          if (typeof window !== "undefined") {
+                            window.sessionStorage.setItem(
+                              "fw_pending_rental",
+                              JSON.stringify({ assetId: selectedAsset.id, startDate, endDate })
+                            );
+                          }
+                        }}
+                        className="h-8 px-3 rounded-lg bg-[#007A6E] hover:bg-[#006157] text-white text-[12px] font-semibold inline-flex items-center gap-1.5"
+                      >
+                        <LogIn className="w-3.5 h-3.5" />
+                        <span>Sign in &amp; continue</span>
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => demoLogin("u_meera")}
+                        className="h-8 px-2.5 rounded-lg border border-[#DCE7E1] bg-white text-[12px] font-semibold text-[#062756] hover:bg-[#ECFAD9] cursor-pointer"
+                      >
+                        Demo user
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <div className="flex justify-end gap-3">
                   <button
                     type="button"
                     onClick={() => setSelectedAsset(null)}
-                    className="h-11 px-4 rounded-[8px] bg-[#EFECE3] text-[#10263B] text-[15px] font-medium"
+                    className="h-10 px-4 rounded-lg bg-[#EEF5F2] text-[#062756] text-[13px] font-semibold cursor-pointer"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={submitting || !consentChecked}
-                    className="h-11 px-5 rounded-[8px] bg-[#00665C] disabled:opacity-50 text-[#FFFFFF] text-[15px] font-medium inline-flex items-center gap-2"
+                    className="h-10 px-5 rounded-lg bg-[#007A6E] hover:bg-[#006157] disabled:opacity-50 text-white text-[13px] font-semibold inline-flex items-center gap-2 cursor-pointer"
                   >
-                    <CheckCircle2 className="w-4 h-4" strokeWidth={1.5} />
+                    <CheckCircle2 className="w-4 h-4" strokeWidth={1.75} />
                     <span>{submitting ? "Checking request..." : t.askToRent}</span>
                   </button>
                 </div>

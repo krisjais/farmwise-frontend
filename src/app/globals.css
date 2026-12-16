@@ -1,40 +1,45 @@
 @import "tailwindcss";
 
 :root {
-  --fw-paper: #F8F7F1;
+  /* FarmWise Logo Colors: Navy (#062756), Teal (#007A6E), Leaf Green (#57B809), White (#FFFFFF) */
+  --fw-navy: #062756;
+  --fw-teal: #007A6E;
+  --fw-teal-hover: #006157;
+  --fw-leaf: #57B809;
+  --fw-leaf-soft: #E5F6D3;
+  --fw-paper: #F4F8F6;
   --fw-surface: #FFFFFF;
-  --fw-raised: #EFECE3;
-  --fw-sage: #E5EFE7;
-  --fw-ink: #10263B;
-  --fw-ink-secondary: #3D5265;
-  --fw-ink-muted: #5C6F82;
-  --fw-teal: #00665C;
-  --fw-teal-hover: #00524A;
-  --fw-leaf: #4EA808;
+  --fw-raised: #EAF3EE;
+  --fw-sage: #E5F5EC;
+  --fw-ink: #062756;
+  --fw-ink-secondary: #334E68;
+  --fw-ink-muted: #5C728A;
   --fw-positive: #15803D;
-  --fw-caution: #B45309;
-  --fw-loss: #B91C1C;
-  --fw-hairline: rgba(16, 38, 59, 0.11);
+  --fw-caution: #D97706;
+  --fw-loss: #DC2626;
+  --fw-hairline: rgba(6, 39, 86, 0.09);
   --fw-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 html {
   background-color: var(--fw-paper);
   color: var(--fw-ink);
-  font-family: "Source Sans 3", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
+  font-family: "Plus Jakarta Sans", "Source Sans 3", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
 }
 
 body {
-  background-color: var(--fw-paper);
+  background: radial-gradient(circle at 10% 8%, #F8FCF9 0%, #F2F7F5 55%, #ECF4F1 100%);
   color: var(--fw-ink);
-  font-size: 17px;
-  line-height: 1.55;
-  overflow-x: hidden;
+  font-size: 15px;
+  line-height: 1.5;
+  overflow-x: clip;
 }
 
 .font-serif-editorial {
-  font-family: "Source Serif 4", "Noto Sans Devanagari", Georgia, serif;
+  font-family: "Plus Jakarta Sans", "Source Serif 4", "Noto Sans Devanagari", system-ui, sans-serif;
+  letter-spacing: -0.02em;
 }
 
 .font-mono-figures {
@@ -46,30 +51,269 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.dash-card {
+  background: #FFFFFF;
+  border: 1px solid rgba(6, 39, 86, 0.09);
+  border-radius: 16px;
+  box-shadow: 0 8px 24px -14px rgba(6, 39, 86, 0.12), 0 1px 3px rgba(6, 39, 86, 0.04);
+  transition: transform 280ms var(--fw-ease), box-shadow 280ms var(--fw-ease), border-color 280ms var(--fw-ease);
+}
+
+.dash-card-interactive:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 30px -14px rgba(6, 39, 86, 0.16), 0 2px 6px rgba(87, 184, 9, 0.08);
+  border-color: rgba(87, 184, 9, 0.35);
+}
+
 /* Focus ring for WCAG AA keyboard accessibility */
 :focus-visible {
   outline: 2px solid var(--fw-teal);
   outline-offset: 2px;
 }
 
-/* Subtle entrance animation respecting reduced motion */
+/* Smooth entrance & dashboard animations respecting reduced motion */
 @keyframes fwFadeRise {
   from {
     opacity: 0;
-    transform: translateY(8px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 
+@keyframes fwSlideInRight {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes fwDrawStroke {
+  from {
+    stroke-dashoffset: 1200;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes fwFadeInArea {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes fwFloatSlow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes fwSignalFlow {
+  from {
+    stroke-dashoffset: 36;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.fw-signal-flow {
+  stroke-dasharray: 6 12;
+  animation: fwSignalFlow 1.8s linear infinite;
+}
+
 .fw-enter {
-  animation: fwFadeRise 380ms var(--fw-ease) both;
+  animation: fwFadeRise 420ms var(--fw-ease) both;
+}
+
+.fw-stagger-1 {
+  animation: fwFadeRise 420ms var(--fw-ease) 60ms both;
+}
+
+.fw-stagger-2 {
+  animation: fwFadeRise 420ms var(--fw-ease) 120ms both;
+}
+
+.fw-stagger-3 {
+  animation: fwFadeRise 420ms var(--fw-ease) 180ms both;
+}
+
+.fw-stagger-4 {
+  animation: fwFadeRise 420ms var(--fw-ease) 240ms both;
+}
+
+.fw-enter-right {
+  animation: fwSlideInRight 520ms var(--fw-ease) 140ms both;
+}
+
+.fw-draw-line {
+  stroke-dasharray: 1200;
+  stroke-dashoffset: 0;
+  animation: fwDrawStroke 950ms var(--fw-ease) 140ms both;
+}
+
+.fw-fade-area {
+  animation: fwFadeInArea 700ms var(--fw-ease) 260ms both;
+}
+
+.fw-float-slow {
+  animation: fwFloatSlow 5.5s ease-in-out infinite;
+}
+
+@keyframes fwPetBob {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes fwPetLeaf {
+  0%, 100% {
+    transform: rotate(-5deg);
+  }
+  50% {
+    transform: rotate(7deg);
+  }
+}
+
+@keyframes fwPetBlink {
+  0%, 44%, 48%, 92%, 96%, 100% {
+    transform: scaleY(1);
+  }
+  46%, 94% {
+    transform: scaleY(0.14);
+  }
+}
+
+@keyframes fwPetHop {
+  0%, 100% {
+    transform: translateY(0) scale(1);
+  }
+  35% {
+    transform: translateY(-14px) scale(1.06);
+  }
+  65% {
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
+@keyframes fwPetCrawlBody {
+  0%, 100% {
+    transform: translateY(2px) rotate(-5deg);
+  }
+  50% {
+    transform: translateY(-2px) rotate(5deg);
+  }
+}
+
+@keyframes fwPetLegLeft {
+  0%, 100% {
+    transform: translate(0px, 0px) rotate(10deg);
+  }
+  50% {
+    transform: translate(4px, -3px) rotate(-18deg);
+  }
+}
+
+@keyframes fwPetLegRight {
+  0%, 100% {
+    transform: translate(4px, -3px) rotate(-18deg);
+  }
+  50% {
+    transform: translate(-1px, 0px) rotate(12deg);
+  }
+}
+
+@keyframes fwPetArmCrawl {
+  0%, 100% {
+    transform: rotate(-16deg) translateY(1px);
+  }
+  50% {
+    transform: rotate(16deg) translateY(-1px);
+  }
+}
+
+.fw-pet-bob {
+  animation: fwPetBob 2.6s ease-in-out infinite;
+}
+
+.fw-pet-crawl {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: fwPetCrawlBody 0.48s ease-in-out infinite;
+}
+
+.fw-pet-leg-l {
+  transform-box: fill-box;
+  transform-origin: center top;
+  animation: fwPetLegLeft 0.36s ease-in-out infinite;
+}
+
+.fw-pet-leg-r {
+  transform-box: fill-box;
+  transform-origin: center top;
+  animation: fwPetLegRight 0.36s ease-in-out infinite;
+}
+
+.fw-pet-arm-crawl {
+  transform-box: fill-box;
+  transform-origin: center top;
+  animation: fwPetArmCrawl 0.36s ease-in-out infinite;
+}
+
+.fw-pet-leaf {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: fwPetLeaf 2.8s ease-in-out infinite;
+}
+
+.fw-pet-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: fwPetBlink 4.8s ease-in-out infinite;
+}
+
+.fw-pet-hop {
+  animation: fwPetHop 0.55s var(--fw-ease) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fw-enter {
+  .fw-enter,
+  .fw-stagger-1,
+  .fw-stagger-2,
+  .fw-stagger-3,
+  .fw-stagger-4,
+  .fw-enter-right,
+  .fw-draw-line,
+  .fw-fade-area,
+  .fw-float-slow,
+  .fw-signal-flow,
+  .fw-pet-bob,
+  .fw-pet-crawl,
+  .fw-pet-leg-l,
+  .fw-pet-leg-r,
+  .fw-pet-arm-crawl,
+  .fw-pet-leaf,
+  .fw-pet-blink,
+  .fw-pet-hop {
     animation: none;
+  }
+  .dash-card,
+  .dash-card-interactive:hover {
+    transition: none;
+    transform: none;
   }
 }

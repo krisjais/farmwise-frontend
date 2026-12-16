@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Sprout,
   Scale,
@@ -10,144 +10,443 @@ import {
   Tractor,
   CalendarCheck,
   ShieldCheck,
+  Activity,
   Wrench,
   Globe,
-  User,
+  LogIn,
   LogOut,
   ChevronDown,
+  LayoutGrid,
+  Search,
+  Bell,
+  Menu,
+  X,
+  Settings,
+  UserPlus,
 } from "lucide-react";
 import { useFarmWise } from "./FarmWiseProvider";
+import { FarmWisePet } from "./FarmWisePet";
 import type { LocaleCode } from "@/domain";
 
 const DEMO_ACCOUNTS: Array<{
   id: "u_meera" | "u_suresh" | "u_kiran" | "u_reviewer" | "u_admin";
   label: string;
   role: string;
+  initials: string;
 }> = [
-  { id: "u_meera", label: "Meera Jadhav", role: "Farmer (2 acres)" },
-  { id: "u_suresh", label: "Suresh Patil", role: "Equipment Owner" },
-  { id: "u_kiran", label: "Kiran Shinde", role: "Competing Renter" },
-  { id: "u_reviewer", label: "Dr. Kulkarni", role: "Local Reviewer" },
-  { id: "u_admin", label: "Anjali Deshmukh", role: "Administrator" },
+  { id: "u_meera", label: "Meera Jadhav", role: "Farmer (2 acres)", initials: "MJ" },
+  { id: "u_suresh", label: "Suresh Patil", role: "Equipment Owner", initials: "SP" },
+  { id: "u_kiran", label: "Kiran Shinde", role: "Competing Renter", initials: "KS" },
+  { id: "u_reviewer", label: "Dr. Kulkarni", role: "Local Reviewer", initials: "DK" },
+  { id: "u_admin", label: "Anjali Deshmukh", role: "Administrator", initials: "AD" },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const { user, locale, setLocale, demoLogin, logout, t } = useFarmWise();
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
-  const navItems = [
-    { href: "/farm", label: t.navFarm, icon: Sprout },
-    { href: "/compare", label: t.navCompare, icon: Scale },
-    { href: "/budget", label: t.navBudget, icon: Calculator },
-    { href: "/rentals", label: t.navRentals, icon: Tractor },
-    { href: "/bookings", label: t.navBookings, icon: CalendarCheck },
-  ];
+  const isAdmin = Boolean(user?.roles.includes("admin"));
+  const isOwner = Boolean(user?.roles.includes("owner"));
+  const isReviewer = Boolean(user?.roles.includes("reviewer") || isAdmin);
 
-  const isOwner = user?.roles.includes("owner") || user?.roles.includes("admin");
-  const isReviewer = user?.roles.includes("reviewer") || user?.roles.includes("admin");
+  const navItems = useMemo(() => {
+    const items: Array<{ href: string; label: string; icon: typeof LayoutGrid; badge?: number }> = [
+      { href: "/dashboard", label: locale === "en-IN" ? "Dashboard" : t.navHome, icon: LayoutGrid },
+      { href: "/farm", label: t.navFarm, icon: Sprout },
+      { href: "/compare", label: t.navCompare, icon: Scale },
+      { href: "/budget", label: t.navBudget, icon: Calculator },
+      { href: "/rentals", label: t.navRentals, icon: Tractor, badge: 3 },
+      { href: "/bookings", label: t.navBookings, icon: CalendarCheck },
+    ];
+    if (isOwner) items.push({ href: "/owner", label: t.navOwner, icon: Wrench });
+    if (isReviewer) items.push({ href: "/review", label: t.navReview, icon: ShieldCheck, badge: 1 });
+    if (isAdmin) items.push({ href: "/admin", label: t.navAdmin, icon: Activity });
+    return items;
+  }, [isAdmin, isOwner, isReviewer, locale, t]);
 
-  return (
-    <div className="min-h-screen flex flex-col bg-[#F8F7F1] text-[#10263B]">
-      {/* Masthead */}
-      <header className="sticky top-0 z-30 bg-[#F8F7F1]/95 backdrop-blur-sm border-b border-[#10263B]/10">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-6">
-            <Link href="/" className="flex items-center gap-2.5 shrink-0" aria-label="FarmWise home">
-              <img
-                src="/images/farmwise-logo.png"
-                alt="FarmWise logo"
-                width={32}
-                height={32}
-                className="w-8 h-8 object-contain"
-              />
-              <span className="font-serif-editorial text-[19px] font-medium tracking-tight text-[#10263B]">
-                FarmWise
-              </span>
-            </Link>
+  const filteredSearch = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return navItems.slice(0, 6);
+    return navItems.filter(
+      (item) => item.label.toLowerCase().includes(q) || item.href.toLowerCase().includes(q)
+    );
+  }, [navItems, searchQuery]);
 
-            <nav className="hidden md:flex items-center gap-1" aria-label="Primary navigation">
-              {navItems.map((item) => {
-                const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-                const Icon = item.icon;
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    className={`h-9 px-3 rounded-[8px] flex items-center gap-2 text-[15px] font-medium transition-colors ${
-                      active
-                        ? "bg-[#E5EFE7] text-[#00665C]"
-                        : "text-[#3D5265] hover:bg-[#EFECE3] hover:text-[#10263B]"
+  useEffect(() => {
+    setMobileNavOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    document.body.style.overflow = mobileNavOpen ? "hidden" : "";
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, [mobileNavOpen]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        setSearchOpen(true);
+      } else if (e.key === "Escape") {
+        setSearchOpen(false);
+        setAccountMenuOpen(false);
+        setNotifOpen(false);
+        setMobileNavOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const accountName = user ? user.name.split(" (")[0] : t.signIn;
+  const matchedDemo = DEMO_ACCOUNTS.find((a) => a.id === user?.id);
+  const accountInitials = matchedDemo?.initials ?? (user ? accountName.slice(0, 2).toUpperCase() : "FW");
+  const additionalRoles = [isOwner && "Equipment owner", isReviewer && "Local reviewer"].filter(Boolean).join(" · ");
+  const accountRoleLabel = isAdmin ? "Administrator" : user ? additionalRoles || "Farm user" : "Guest";
+
+  const renderSidebarContent = (onNavigate?: () => void) => (
+    <div className="flex h-full flex-col justify-between py-6">
+      <div className="space-y-8">
+        {/* Clean Brand Header matching Taskify style */}
+        <Link
+          href="/"
+          onClick={onNavigate}
+          className="flex items-center gap-2.5 px-6 py-1"
+        >
+          <img
+            src="/images/farmwise-logo.png"
+            alt="FarmWise logo"
+            width={28}
+            height={28}
+            className="w-7 h-7 object-contain shrink-0"
+          />
+          <span className="text-[21px] font-bold tracking-tight text-[#062756]">
+            FarmWise
+          </span>
+        </Link>
+
+        {/* Minimal Navigation List with Light-Green Active Highlight */}
+        <nav className="space-y-1.5 px-3" aria-label="Primary navigation">
+          {navItems.map((item) => {
+            const active =
+              pathname === item.href || pathname.startsWith(`${item.href}/`);
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={onNavigate}
+                aria-current={active ? "page" : undefined}
+                className={`relative h-11 px-3.5 rounded-xl flex items-center justify-between text-[14px] transition-all duration-200 ${
+                  active
+                    ? "bg-gradient-to-r from-[#E2F4CE] to-[#EFFAE4] text-[#062756] font-semibold shadow-[inset_0_0_0_1px_rgba(87,184,9,0.28)]"
+                    : "text-[#5C728A] font-medium hover:bg-[#F1FAE8] hover:text-[#062756]"
+                }`}
+              >
+                {active && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute left-0 top-1/2 -translate-y-1/2 w-[5px] h-7 rounded-r-full bg-[#57B809] transition-all duration-200"
+                  />
+                )}
+                <span className="flex items-center gap-3 min-w-0">
+                  <Icon
+                    className={`w-[18px] h-[18px] shrink-0 transition-colors duration-200 ${
+                      active ? "text-[#4EA808]" : "text-[#7A8FA3]"
+                    }`}
+                    strokeWidth={active ? 2.1 : 1.75}
+                  />
+                  <span className="truncate">{item.label}</span>
+                </span>
+                {item.badge !== undefined && (
+                  <span
+                    className={`w-5 h-5 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 transition-colors ${
+                      active ? "bg-[#57B809] text-white" : "bg-[#007A6E] text-white"
                     }`}
                   >
-                    <Icon className="w-4 h-4 shrink-0" strokeWidth={1.5} />
-                    <span>{item.label}</span>
-                  </Link>
-                );
-              })}
+                    {item.badge}
+                  </span>
+                )}
+              </Link>
+            );
+          })}
+        </nav>
+      </div>
 
-              {isOwner && (
-                <Link
-                  href="/owner"
-                  className={`h-9 px-3 rounded-[8px] flex items-center gap-2 text-[15px] font-medium transition-colors ${
-                    pathname === "/owner"
-                      ? "bg-[#E5EFE7] text-[#00665C]"
-                      : "text-[#3D5265] hover:bg-[#EFECE3] hover:text-[#10263B]"
-                  }`}
-                >
-                  <Wrench className="w-4 h-4 shrink-0" strokeWidth={1.5} />
-                  <span>{t.navOwner}</span>
-                </Link>
-              )}
+      {/* Minimal Bottom Support & Settings Links */}
+      <div className="px-6 pt-4 space-y-2.5">
+        <div className="flex items-center gap-3 h-9 text-[14px] text-[#64748B] hover:text-[#062756]">
+          <Globe className="w-[18px] h-[18px] text-[#8A9BB0] shrink-0" strokeWidth={1.75} />
+          <select
+            id="sidebar-locale"
+            aria-label="Language"
+            value={locale}
+            onChange={(e) => setLocale(e.target.value as LocaleCode)}
+            className="bg-transparent text-[14px] font-medium text-[#64748B] hover:text-[#062756] focus:outline-none cursor-pointer w-full"
+          >
+            <option value="en-IN">English</option>
+            <option value="hi-IN">हिन्दी</option>
+            <option value="mr-IN">मराठी</option>
+          </select>
+        </div>
 
-              {isReviewer && (
-                <Link
-                  href="/review"
-                  className={`h-9 px-3 rounded-[8px] flex items-center gap-2 text-[15px] font-medium transition-colors ${
-                    pathname === "/review"
-                      ? "bg-[#E5EFE7] text-[#00665C]"
-                      : "text-[#3D5265] hover:bg-[#EFECE3] hover:text-[#10263B]"
-                  }`}
-                >
-                  <ShieldCheck className="w-4 h-4 shrink-0" strokeWidth={1.5} />
-                  <span>{t.navReview}</span>
-                </Link>
+        <Link
+          href="/login"
+          onClick={onNavigate}
+          className="w-full flex items-center gap-3 h-9 text-[14px] font-medium text-[#5C728A] hover:text-[#062756] transition-colors"
+        >
+          <LogIn className="w-[18px] h-[18px] text-[#007A6E] shrink-0" strokeWidth={1.75} />
+          <span>{user ? "Login / Switch user" : "Login / Sign up"}</span>
+        </Link>
+
+        <button
+          type="button"
+          onClick={() => {
+            setAccountMenuOpen((o) => !o);
+            onNavigate?.();
+          }}
+          className="w-full flex items-center gap-3 h-9 text-[14px] font-medium text-[#5C728A] hover:text-[#062756] transition-colors cursor-pointer"
+        >
+          <Settings className="w-[18px] h-[18px] text-[#8A9BB0] shrink-0" strokeWidth={1.75} />
+          <span>Demo Roles</span>
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen flex bg-[#F4F8F6]">
+      {/* Desktop Clean White Sidebar */}
+      <aside className="hidden lg:block w-[256px] shrink-0 bg-white border-r border-[#E6EFEA] sticky top-0 h-screen overflow-y-auto">
+        {renderSidebarContent()}
+      </aside>
+
+      {/* Smooth Animated Mobile Drawer (hidden from layout box when closed so it never causes overflow) */}
+      <div
+        aria-hidden={!mobileNavOpen}
+        className={`fixed inset-0 z-50 lg:hidden flex transition-opacity duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          mobileNavOpen ? "opacity-100 pointer-events-auto visible" : "opacity-0 pointer-events-none invisible"
+        }`}
+      >
+        <div
+          className="fixed inset-0 bg-[#062756]/30 backdrop-blur-xs"
+          onClick={() => setMobileNavOpen(false)}
+        />
+        <aside
+          className={`relative z-10 w-[268px] max-w-[85vw] bg-white h-full border-r border-[#E6EFEA] shadow-2xl overflow-y-auto transform transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            mobileNavOpen ? "translate-x-0" : "-translate-x-full"
+          }`}
+        >
+          <button
+            type="button"
+            aria-label="Close navigation"
+            onClick={() => setMobileNavOpen(false)}
+            className="absolute top-5 right-3 w-8 h-8 rounded-lg flex items-center justify-center text-[#5C728A] hover:bg-[#F1F8F4] cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+          {renderSidebarContent(() => setMobileNavOpen(false))}
+        </aside>
+      </div>
+
+      {/* Main Column */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Clean Top Header Bar */}
+        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-[#E6EFEA] px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 flex-1 max-w-md relative">
+            <button
+              type="button"
+              aria-label="Open navigation menu"
+              onClick={() => setMobileNavOpen(true)}
+              className="lg:hidden h-9 w-9 rounded-lg bg-[#F4F8F6] border border-[#D4E4DC] flex items-center justify-center text-[#062756] shrink-0"
+            >
+              <Menu className="w-4 h-4" />
+            </button>
+
+            <div className="relative flex-1">
+              <Search
+                className="w-4 h-4 text-[#5C728A] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                strokeWidth={1.75}
+              />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={searchQuery}
+                onFocus={() => setSearchOpen(true)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setSearchOpen(true);
+                }}
+                placeholder="Search anything..."
+                aria-label="Search navigation"
+                className="w-full h-9 pl-9 pr-12 rounded-lg bg-[#F4F8F6] border border-[#DCE7E1] text-[13px] text-[#062756] placeholder:text-[#5C728A] focus:bg-white focus:border-[#007A6E] focus:outline-none"
+              />
+              <span className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded bg-white border border-[#DCE7E1] text-[11px] font-medium text-[#5C728A] absolute right-2 top-1/2 -translate-y-1/2">
+                ⌘K
+              </span>
+
+              {searchOpen && (
+                <div className="absolute left-0 right-0 mt-2 rounded-xl bg-white border border-[#DCE7E1] shadow-lg p-1.5 z-40">
+                  {filteredSearch.length > 0 ? (
+                    filteredSearch.map((item) => {
+                      const Icon = item.icon;
+                      return (
+                        <button
+                          key={item.href}
+                          type="button"
+                          onClick={() => {
+                            setSearchOpen(false);
+                            setSearchQuery("");
+                            router.push(item.href);
+                          }}
+                          className="w-full px-3 py-2 rounded-lg flex items-center justify-between text-[13px] text-[#334E68] hover:bg-[#E6F7EB] hover:text-[#062756] transition-colors cursor-pointer"
+                        >
+                          <span className="flex items-center gap-2.5 font-medium">
+                            <Icon className="w-4 h-4 text-[#007A6E]" strokeWidth={1.75} />
+                            {item.label}
+                          </span>
+                          <span className="text-[11px] text-[#5C728A]">{item.href}</span>
+                        </button>
+                      );
+                    })
+                  ) : (
+                    <p className="px-3 py-2 text-[12px] text-[#5C728A]">No matching section.</p>
+                  )}
+                </div>
               )}
-            </nav>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3">
-            {/* Language Selector */}
-            <div className="relative flex items-center">
-              <Globe className="w-4 h-4 text-[#5C6F82] pointer-events-none absolute left-2.5" strokeWidth={1.5} />
-              <select
-                aria-label="Language"
-                value={locale}
-                onChange={(e) => setLocale(e.target.value as LocaleCode)}
-                className="h-9 pl-8 pr-3 rounded-[8px] bg-[#FFFFFF] border border-[#10263B]/15 text-[14px] font-medium text-[#10263B] cursor-pointer hover:border-[#10263B]/30 transition-colors"
-              >
-                <option value="en-IN">English</option>
-                <option value="hi-IN">हिन्दी</option>
-                <option value="mr-IN">मराठी</option>
-              </select>
-            </div>
+          {/* Right: Login/Signup + Notification Bell + User Profile Pill */}
+          <div className="flex items-center gap-2.5 shrink-0">
+            {!user && (
+              <div className="hidden sm:flex items-center gap-2">
+                <Link
+                  href="/login"
+                  className="h-9 px-3.5 rounded-lg border border-[#DCE7E1] bg-white hover:bg-[#F4F8F6] text-[13px] font-semibold text-[#062756] inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <LogIn className="w-3.5 h-3.5 text-[#007A6E]" />
+                  <span>Sign In</span>
+                </Link>
+                <Link
+                  href="/login?mode=signup"
+                  className="h-9 px-3.5 rounded-lg bg-[#007A6E] hover:bg-[#006157] text-white text-[13px] font-semibold inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  <span>Sign Up</span>
+                </Link>
+              </div>
+            )}
 
-            {/* Account / Demo Role Switcher */}
             <div className="relative">
               <button
                 type="button"
-                onClick={() => setAccountMenuOpen((o) => !o)}
-                className="h-9 px-3 rounded-[8px] bg-[#FFFFFF] border border-[#10263B]/15 text-[14px] font-medium text-[#10263B] flex items-center gap-2 hover:bg-[#EFECE3] transition-colors"
+                aria-label="Notifications"
+                onClick={() => {
+                  setNotifOpen((v) => !v);
+                  setAccountMenuOpen(false);
+                }}
+                className="relative h-9 w-9 rounded-lg bg-[#F4F8F6] border border-[#DCE7E1] flex items-center justify-center text-[#062756] hover:bg-[#E6F7EB] hover:text-[#007A6E] transition-colors cursor-pointer"
               >
-                <User className="w-4 h-4 text-[#00665C]" strokeWidth={1.5} />
-                <span className="max-w-[120px] truncate">{user ? user.name.split(" (")[0] : t.signIn}</span>
-                <ChevronDown className="w-3.5 h-3.5 text-[#5C6F82]" strokeWidth={1.5} />
+                <Bell className="w-4 h-4" strokeWidth={1.75} />
+                <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[#57B809] ring-2 ring-white" />
+              </button>
+
+              {notifOpen && (
+                <div className="absolute right-0 mt-2 w-72 rounded-xl bg-white border border-[#DCE7E1] shadow-lg p-3 z-50 space-y-2">
+                  <p className="text-[12px] font-bold text-[#062756]">Quick shortcuts</p>
+                  <Link
+                    href="/bookings"
+                    onClick={() => setNotifOpen(false)}
+                    className="block rounded-lg bg-[#F4F8F6] hover:bg-[#E6F7EB] p-2.5 text-[12px] text-[#334E68] transition-colors"
+                  >
+                    <span className="font-semibold text-[#062756] block">Rental Bookings</span>
+                    Check confirmations &amp; handover status
+                  </Link>
+                  {isReviewer && (
+                    <Link
+                      href="/review"
+                      onClick={() => setNotifOpen(false)}
+                      className="block rounded-lg bg-[#F4F8F6] hover:bg-[#E6F7EB] p-2.5 text-[12px] text-[#334E68] transition-colors"
+                    >
+                      <span className="font-semibold text-[#062756] block">Moderation Queue</span>
+                      Inspect held listings &amp; supplier quotes
+                    </Link>
+                  )}
+                  {isAdmin && (
+                    <Link
+                      href="/admin"
+                      onClick={() => setNotifOpen(false)}
+                      className="block rounded-lg bg-[#F4F8F6] hover:bg-[#E6F7EB] p-2.5 text-[12px] text-[#334E68] transition-colors"
+                    >
+                      <span className="font-semibold text-[#062756] block">Admin Overview</span>
+                      View live API, DB &amp; worker telemetry
+                    </Link>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Profile Switcher Pill */}
+            <div className="relative">
+              <button
+                type="button"
+                aria-label={accountName}
+                aria-expanded={accountMenuOpen}
+                onClick={() => {
+                  setAccountMenuOpen((o) => !o);
+                  setNotifOpen(false);
+                }}
+                className="h-9 pl-1.5 pr-3 rounded-lg bg-[#F4F8F6] border border-[#DCE7E1] flex items-center gap-2 hover:bg-[#E6F7EB] transition-colors cursor-pointer"
+              >
+                <span className="w-6 h-6 rounded-md bg-[#062756] text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+                  {accountInitials}
+                </span>
+                <span className="hidden sm:block text-left leading-tight">
+                  <span className="block text-[12px] font-semibold text-[#062756] max-w-[130px] truncate">
+                    {accountName}
+                  </span>
+                  <span className="block text-[10px] text-[#007A6E] font-medium max-w-[130px] truncate">
+                    {accountRoleLabel}
+                  </span>
+                </span>
+                <ChevronDown className="w-3.5 h-3.5 text-[#5C728A] shrink-0" strokeWidth={1.75} />
               </button>
 
               {accountMenuOpen && (
-                <div className="absolute right-0 mt-2 w-72 rounded-[12px] bg-[#FFFFFF] border border-[#10263B]/15 shadow-lg p-2 z-50">
-                  <div className="px-3 py-2 border-b border-[#10263B]/10">
-                    <p className="text-[12px] text-[#5C6F82]">Isolated demo mode accounts</p>
+                <div className="absolute right-0 mt-2 w-72 rounded-xl bg-white border border-[#DCE7E1] shadow-lg p-2 z-50">
+                  <div className="p-1.5 space-y-1 border-b border-[#DCE7E1] mb-1">
+                    <Link
+                      href="/login"
+                      onClick={() => setAccountMenuOpen(false)}
+                      className="w-full h-9 px-3 rounded-lg bg-[#007A6E] hover:bg-[#006157] text-white text-[13px] font-semibold flex items-center justify-center gap-2 transition-colors"
+                    >
+                      <LogIn className="w-3.5 h-3.5" />
+                      <span>Sign in / Create account</span>
+                    </Link>
+                    <Link
+                      href="/login?portal=admin"
+                      onClick={() => setAccountMenuOpen(false)}
+                      className="w-full h-8 px-3 rounded-lg bg-[#E6ECF5] hover:bg-[#DCE5F2] text-[#062756] text-[12px] font-semibold flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5 text-[#007A6E]" />
+                      <span>Admin login portal</span>
+                    </Link>
+                  </div>
+                  <div className="px-3 py-1.5 border-b border-[#DCE7E1]">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[#007A6E]">
+                      Demo accounts
+                    </p>
                   </div>
                   <div className="py-1 space-y-0.5">
                     {DEMO_ACCOUNTS.map((acc) => {
@@ -160,32 +459,43 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                             await demoLogin(acc.id);
                             setAccountMenuOpen(false);
                           }}
-                          className={`w-full text-left px-3 py-2 rounded-[8px] flex items-center justify-between text-[14px] transition-colors ${
-                            active ? "bg-[#E5EFE7] text-[#00665C] font-medium" : "hover:bg-[#EFECE3] text-[#10263B]"
+                          className={`w-full text-left px-3 py-2 rounded-lg flex items-center justify-between text-[13px] transition-colors cursor-pointer ${
+                            active
+                              ? "bg-[#E6F7EB] text-[#062756] font-semibold"
+                              : "hover:bg-[#F4F8F6] text-[#062756]"
                           }`}
                         >
                           <span>{acc.label}</span>
-                          <span className="text-[12px] text-[#5C6F82]">{acc.role}</span>
+                          <span className="text-[11px] text-[#007A6E] font-medium">{active ? accountRoleLabel : acc.role}</span>
                         </button>
                       );
                     })}
                   </div>
-                  <div className="pt-1 mt-1 border-t border-[#10263B]/10 flex items-center justify-between px-1">
+                  {(isOwner || isReviewer) && (
+                    <div className="mt-1 flex items-center justify-between border-t border-[#DCE7E1] px-1 pt-1.5">
+                      {isOwner && (
+                        <Link href="/owner" onClick={() => setAccountMenuOpen(false)} className="px-2 py-1.5 text-[12px] font-semibold text-[#007A6E] hover:underline">
+                          Owner workspace
+                        </Link>
+                      )}
+                      {isReviewer && (
+                        <Link href="/review" onClick={() => setAccountMenuOpen(false)} className="px-2 py-1.5 text-[12px] font-semibold text-[#007A6E] hover:underline">
+                          Reviewer queue
+                        </Link>
+                      )}
+                    </div>
+                  )}
+                  {isAdmin && (
                     <Link
-                      href="/owner"
+                      href="/admin"
+                      aria-current={pathname === "/admin" ? "page" : undefined}
                       onClick={() => setAccountMenuOpen(false)}
-                      className="text-[13px] text-[#00665C] px-2 py-1.5 hover:underline"
+                      className="w-full min-h-9 px-3 rounded-lg text-[13px] font-semibold text-[#062756] hover:bg-[#E6F7EB] flex items-center gap-2 transition-colors"
                     >
-                      Owner workspace
+                      <Activity className="w-4 h-4 text-[#007A6E]" strokeWidth={1.75} />
+                      <span>{t.navAdmin}</span>
                     </Link>
-                    <Link
-                      href="/review"
-                      onClick={() => setAccountMenuOpen(false)}
-                      className="text-[13px] text-[#00665C] px-2 py-1.5 hover:underline"
-                    >
-                      Reviewer queue
-                    </Link>
-                  </div>
+                  )}
                   {user && (
                     <button
                       type="button"
@@ -193,9 +503,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         await logout();
                         setAccountMenuOpen(false);
                       }}
-                      className="w-full mt-1 px-3 py-2 rounded-[8px] text-left text-[14px] text-[#B91C1C] hover:bg-[#FEF2F2] flex items-center gap-2 transition-colors"
+                      className="w-full mt-1 px-3 py-2 rounded-lg text-left text-[13px] text-[#DC2626] hover:bg-[#FEF2F2] flex items-center gap-2 transition-colors cursor-pointer"
                     >
-                      <LogOut className="w-4 h-4" strokeWidth={1.5} />
+                      <LogOut className="w-4 h-4" strokeWidth={1.75} />
                       <span>{t.signOut} &amp; clear local draft</span>
                     </button>
                   )}
@@ -203,34 +513,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               )}
             </div>
           </div>
-        </div>
-      </header>
+        </header>
 
-      {/* Main Content */}
-      <main className="flex-1 pb-24 md:pb-12">{children}</main>
+        {/* Main Content */}
+        <main className="flex-1 p-4 sm:p-6 max-w-[1380px] w-full mx-auto">{children}</main>
 
-      {/* Mobile Bottom Navigation (44px+ touch targets) */}
-      <nav
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-[#FFFFFF] border-t border-[#10263B]/12 px-2 py-1.5 flex items-center justify-around"
-        aria-label="Mobile navigation"
-      >
-        {navItems.map((item) => {
-          const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-          const Icon = item.icon;
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`min-h-[44px] min-w-[56px] px-2 rounded-[8px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
-                active ? "text-[#00665C] bg-[#E5EFE7]" : "text-[#5C6F82]"
-              }`}
-            >
-              <Icon className="w-5 h-5" strokeWidth={1.5} />
-              <span>{item.label}</span>
-            </Link>
-          );
-        })}
-      </nav>
+        {/* Footer */}
+        <footer className="px-4 sm:px-6 py-4 border-t border-[#E6EFEA] bg-white text-[12px] text-[#5C728A] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
+          <p>{t.brandTagline}</p>
+          <p className="font-medium text-[#062756]">FarmWise Pilot · Chhatrapati Sambhajinagar, Maharashtra</p>
+        </footer>
+      </div>
+
+      {/* Floating Interactive Farm AI Pet */}
+      <FarmWisePet />
     </div>
   );
 }

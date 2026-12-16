@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Save, Tractor, CheckCircle2, Volume2, Square, ArrowRight } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { SectionBanner } from "@/components/DashboardWidgets";
 import { useFarmWise } from "@/components/FarmWiseProvider";
 import { speakText, stopSpeaking } from "@/lib/i18n";
 import {
@@ -56,7 +57,21 @@ export default function BudgetPage() {
   }, [user]);
 
   useEffect(() => {
-    loadPlans();
+    loadPlans().then(() => {
+      if (typeof window === "undefined") return;
+      const pendingRaw = window.sessionStorage.getItem("fw_pending_budget");
+      if (pendingRaw) {
+        try {
+          const d = JSON.parse(pendingRaw);
+          if (typeof d.yieldQuintals === "number") setYieldQuintals(d.yieldQuintals);
+          if (typeof d.priceRupees === "number") setPriceRupees(d.priceRupees);
+          if (Array.isArray(d.costLines)) setCostLines(d.costLines);
+          window.sessionStorage.removeItem("fw_pending_budget");
+        } catch {
+          // ignore
+        }
+      }
+    });
   }, [loadPlans]);
 
   const scenarios = useMemo(() => {
@@ -81,7 +96,13 @@ export default function BudgetPage() {
 
   const handleSaveScenario = async () => {
     if (!user) {
-      await demoLogin("u_meera");
+      if (typeof window !== "undefined") {
+        window.sessionStorage.setItem(
+          "fw_pending_budget",
+          JSON.stringify({ yieldQuintals, priceRupees, costLines })
+        );
+      }
+      window.location.href = `/login?next=${encodeURIComponent("/budget")}`;
       return;
     }
     if (!planId) return;
@@ -123,118 +144,112 @@ export default function BudgetPage() {
 
   return (
     <AppShell>
-      <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-8 space-y-8">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div>
-            <p className="text-[13px] font-medium text-[#00665C] mb-1">
-              Step 3 · Season budget sheet (v{planVersion})
-            </p>
-            <h1 className="font-serif-editorial text-[32px] leading-[1.15] font-medium text-[#10263B]">
-              {planName}
-            </h1>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
+      <div className="space-y-6 fw-enter">
+        <SectionBanner
+          eyebrow={`Step 3 · Season budget sheet (v${planVersion})`}
+          title={planName}
+          subtitle="Adjust harvest, expected price, and cost lines to test your four-scenario break-even and net profit."
+          art="budget"
+        >
+          <button
+            type="button"
+            onClick={handleListen}
+            className="h-10 px-4 rounded-lg bg-[#ECFAD9] hover:bg-[#DFF6C0] text-[#3E8805] border border-[#C7EE94] text-[13px] font-semibold inline-flex items-center gap-2 cursor-pointer"
+          >
+            {speaking ? <Square className="w-4 h-4 text-[#DC2626]" strokeWidth={1.75} /> : <Volume2 className="w-4 h-4" strokeWidth={1.75} />}
+            <span>{speaking ? t.stopAudio : t.listenSummary}</span>
+          </button>
+          {!user ? (
             <button
               type="button"
-              onClick={handleListen}
-              className="h-11 px-4 rounded-[8px] bg-[#EFECE3] text-[#10263B] text-[14px] font-medium inline-flex items-center gap-2"
+              onClick={() => demoLogin("u_meera")}
+              className="h-10 px-4 rounded-lg bg-[#007A6E] hover:bg-[#006157] text-white text-[13px] font-semibold cursor-pointer"
             >
-              {speaking ? <Square className="w-4 h-4 text-[#B91C1C]" strokeWidth={1.5} /> : <Volume2 className="w-4 h-4 text-[#00665C]" strokeWidth={1.5} />}
-              <span>{speaking ? t.stopAudio : t.listenSummary}</span>
+              Load Meera’s saved plan
             </button>
-            {!user ? (
-              <button
-                type="button"
-                onClick={() => demoLogin("u_meera")}
-                className="h-11 px-4 rounded-[8px] bg-[#00665C] text-[#FFFFFF] text-[15px] font-medium"
-              >
-                Load Meera’s saved plan
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={handleSaveScenario}
-                disabled={saving}
-                className="h-11 px-4 rounded-[8px] bg-[#00665C] hover:bg-[#00524A] text-[#FFFFFF] text-[15px] font-medium inline-flex items-center gap-2 transition-colors"
-              >
-                <Save className="w-4 h-4" strokeWidth={1.5} />
-                <span>{saving ? "Saving..." : "Save scenario version"}</span>
-              </button>
-            )}
-          </div>
-        </div>
+          ) : (
+            <button
+              type="button"
+              onClick={handleSaveScenario}
+              disabled={saving}
+              className="h-10 px-4 rounded-lg bg-[#007A6E] hover:bg-[#006157] text-white text-[13px] font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
+            >
+              <Save className="w-4 h-4" strokeWidth={1.75} />
+              <span>{saving ? "Saving..." : "Save scenario version"}</span>
+            </button>
+          )}
+        </SectionBanner>
 
         {/* Highlight Banner when an owner accepts a rental */}
         {lastRentalNotice && (
-          <div className="rounded-[12px] bg-[#E5EFE7] border border-[#00665C]/30 p-4 flex items-center gap-3">
-            <CheckCircle2 className="w-5 h-5 text-[#00665C] shrink-0" strokeWidth={1.5} />
-            <p className="text-[16px] font-medium text-[#10263B]">{lastRentalNotice}</p>
+          <div className="dash-card border-[#C7EE94] bg-[#ECFAD9] p-4 flex items-center gap-3">
+            <CheckCircle2 className="w-5 h-5 text-[#4EA808] shrink-0" strokeWidth={1.75} />
+            <p className="text-[14px] font-semibold text-[#062756]">{lastRentalNotice}</p>
           </div>
         )}
 
         {savedMsg && (
-          <div className="rounded-[10px] bg-[#FFFFFF] border border-[#00665C]/25 px-4 py-3 text-[14px] text-[#00665C]">
+          <div className="dash-card border-[#CBE6DC] bg-[#E0F2EF] px-4 py-3 text-[13px] font-semibold text-[#007A6E]">
             {savedMsg}
           </div>
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* Left: Editable Harvest & Cost Lines */}
-          <div className="lg:col-span-6 rounded-[14px] bg-[#FFFFFF] border border-[#10263B]/12 p-5 sm:p-6 space-y-6">
-            <h2 className="font-serif-editorial text-[22px] font-medium text-[#10263B]">
+          <div className="lg:col-span-6 dash-card p-5 sm:p-6 space-y-5">
+            <h2 className="text-[18px] font-bold text-[#062756]">
               Harvest &amp; expense assumptions
             </h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <label className="block text-[13px] font-medium text-[#5C6F82] mb-1">Area (acres)</label>
+                <label className="block text-[12px] font-semibold text-[#5C728A] mb-1">Area (acres)</label>
                 <input
                   type="number"
                   step="0.5"
                   min="0.5"
                   value={areaAcres}
                   onChange={(e) => setAreaAcres(Number(e.target.value))}
-                  className="w-full h-11 px-3 rounded-[8px] bg-[#F8F7F1] border border-[#10263B]/15 text-[16px] font-mono-figures text-right"
+                  className="w-full h-10 px-3 rounded-lg bg-[#F4F8F6] border border-[#DCE7E1] text-[15px] font-mono-figures text-right text-[#062756]"
                 />
               </div>
               <div>
-                <label className="block text-[13px] font-medium text-[#5C6F82] mb-1">Saleable harvest (q)</label>
+                <label className="block text-[12px] font-semibold text-[#5C728A] mb-1">Saleable harvest (q)</label>
                 <input
                   type="number"
                   step="1"
                   min="0"
                   value={yieldQuintals}
                   onChange={(e) => setYieldQuintals(Number(e.target.value))}
-                  className="w-full h-11 px-3 rounded-[8px] bg-[#F8F7F1] border border-[#10263B]/15 text-[16px] font-mono-figures text-right"
+                  className="w-full h-10 px-3 rounded-lg bg-[#F4F8F6] border border-[#DCE7E1] text-[15px] font-mono-figures text-right text-[#062756]"
                 />
               </div>
               <div>
-                <label className="block text-[13px] font-medium text-[#5C6F82] mb-1">Expected price (₹/q)</label>
+                <label className="block text-[12px] font-semibold text-[#5C728A] mb-1">Expected price (₹/q)</label>
                 <input
                   type="number"
                   step="50"
                   min="0"
                   value={priceRupees}
                   onChange={(e) => setPriceRupees(Number(e.target.value))}
-                  className="w-full h-11 px-3 rounded-[8px] bg-[#F8F7F1] border border-[#10263B]/15 text-[16px] font-mono-figures text-right"
+                  className="w-full h-10 px-3 rounded-lg bg-[#F4F8F6] border border-[#DCE7E1] text-[15px] font-mono-figures text-right text-[#062756]"
                 />
               </div>
             </div>
 
-            <div className="border-t border-[#10263B]/10 pt-4 space-y-3">
+            <div className="border-t border-[#DCE7E1] pt-4 space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="text-[15px] font-medium text-[#10263B]">Cost lines (₹)</h3>
-                <span className="text-[13px] text-[#5C6F82]">Uncheck to exclude</span>
+                <h3 className="text-[14px] font-bold text-[#062756]">Cost lines (₹)</h3>
+                <span className="text-[12px] text-[#5C728A]">Uncheck to exclude</span>
               </div>
 
               {costLines.map((line) => (
                 <div
                   key={line.id}
-                  className={`flex items-center justify-between gap-3 p-3 rounded-[10px] border ${
+                  className={`flex items-center justify-between gap-3 p-3 rounded-xl border ${
                     line.category === "equipment_rental"
-                      ? "bg-[#E5EFE7]/60 border-[#00665C]/25"
-                      : "bg-[#F8F7F1] border-[#10263B]/10"
+                      ? "bg-[#ECFAD9]/60 border-[#C7EE94]"
+                      : "bg-[#F4F8F6] border-[#DCE7E1]"
                   }`}
                 >
                   <label className="flex items-center gap-2.5 cursor-pointer flex-1 min-w-0">
@@ -242,9 +257,9 @@ export default function BudgetPage() {
                       type="checkbox"
                       checked={line.active}
                       onChange={() => handleToggleLine(line.id)}
-                      className="w-4 h-4 accent-[#00665C]"
+                      className="w-4 h-4 accent-[#007A6E]"
                     />
-                    <span className={`text-[14px] truncate ${line.active ? "text-[#10263B]" : "text-[#5C6F82] line-through"}`}>
+                    <span className={`text-[13px] font-medium truncate ${line.active ? "text-[#062756]" : "text-[#5C728A] line-through"}`}>
                       {line.label}
                     </span>
                   </label>
@@ -256,36 +271,36 @@ export default function BudgetPage() {
                       disabled={line.category === "equipment_rental"}
                       value={Math.round(line.amountPaise / 100)}
                       onChange={(e) => handleCostChange(line.id, Number(e.target.value))}
-                      className="w-28 h-9 px-2.5 rounded-[6px] bg-[#FFFFFF] border border-[#10263B]/15 text-[15px] font-mono-figures text-right disabled:opacity-75"
+                      className="w-28 h-9 px-2.5 rounded-lg bg-white border border-[#DCE7E1] text-[14px] font-mono-figures text-right text-[#062756] disabled:opacity-75"
                     />
                   </div>
                 </div>
               ))}
 
-              <div className="pt-2 flex items-center justify-between text-[15px] font-medium text-[#10263B]">
+              <div className="pt-2 flex items-center justify-between text-[15px] font-bold text-[#062756]">
                 <span>Total active costs</span>
-                <span className="font-mono-figures text-[18px]">{formatINR(scenarios.base.totalCostPaise)}</span>
+                <span className="font-mono-figures text-[18px] text-[#007A6E]">{formatINR(scenarios.base.totalCostPaise)}</span>
               </div>
             </div>
 
             <Link
               href={`/rentals?planId=${planId ?? ""}&replaceLineId=pipe_est`}
-              className="w-full h-11 rounded-[8px] bg-[#EFECE3] hover:bg-[#E5E0D3] text-[#10263B] text-[15px] font-medium flex items-center justify-center gap-2 transition-colors"
+              className="w-full h-10 rounded-lg bg-[#062756] hover:bg-[#0B3570] text-white text-[13px] font-semibold flex items-center justify-center gap-2 transition-colors"
             >
-              <Tractor className="w-4 h-4 text-[#00665C]" strokeWidth={1.5} />
+              <Tractor className="w-4 h-4 text-[#86EFAC]" strokeWidth={1.75} />
               <span>Find cheaper equipment to replace estimate</span>
-              <ArrowRight className="w-4 h-4" strokeWidth={1.5} />
+              <ArrowRight className="w-4 h-4" strokeWidth={1.75} />
             </Link>
           </div>
 
           {/* Right: 4-Scenario Comparison Ledger */}
           <div className="lg:col-span-6 space-y-5">
-            <div className="rounded-[14px] bg-[#FFFFFF] border border-[#10263B]/12 overflow-hidden">
-              <div className="px-5 py-4 bg-[#F8F7F1] border-b border-[#10263B]/10">
-                <h2 className="font-serif-editorial text-[20px] font-medium text-[#10263B]">
+            <div className="dash-card overflow-hidden">
+              <div className="px-5 py-3.5 bg-[#062756] text-white">
+                <h2 className="text-[16px] font-bold">
                   Four-scenario risk table
                 </h2>
-                <p className="text-[13px] text-[#5C6F82]">
+                <p className="text-[12px] text-[#CBE6DC]">
                   Losses are stated in words as well as colour. 1 quintal = 100 kg.
                 </p>
               </div>
@@ -293,42 +308,42 @@ export default function BudgetPage() {
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-[#10263B]/10 text-[13px] text-[#5C6F82]">
-                      <th className="py-3 px-5 font-medium">Scenario</th>
-                      <th className="py-3 px-3 font-medium text-right">Revenue</th>
-                      <th className="py-3 px-3 font-medium text-right">Break-even / q</th>
-                      <th className="py-3 px-5 font-medium text-right">Net result</th>
+                    <tr className="border-b border-[#DCE7E1] bg-[#EEF5F2] text-[11px] font-bold uppercase tracking-wider text-[#062756]">
+                      <th className="py-2.5 px-5">Scenario</th>
+                      <th className="py-2.5 px-3 text-right">Revenue</th>
+                      <th className="py-2.5 px-3 text-right">Break-even / q</th>
+                      <th className="py-2.5 px-5 text-right">Net result</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#10263B]/8 text-[15px]">
+                  <tbody className="divide-y divide-[#DCE7E1] text-[14px]">
                     {[
                       { label: "Base plan", data: scenarios.base },
                       { label: "Price falls 20%", data: scenarios.priceDrop20 },
                       { label: "Harvest falls 20%", data: scenarios.yieldDrop20 },
                       { label: "Both fall 20%", data: scenarios.bothDrop20 },
                     ].map((row) => (
-                      <tr key={row.label}>
+                      <tr key={row.label} className="hover:bg-[#F7FBF9]">
                         <td className="py-3.5 px-5">
-                          <p className="font-medium text-[#10263B]">{row.label}</p>
-                          <p className="text-[12px] font-mono-figures text-[#5C6F82]">
+                          <p className="font-semibold text-[#062756]">{row.label}</p>
+                          <p className="text-[11px] font-mono-figures text-[#5C728A]">
                             {row.data.saleableQuintals} q × {formatINR(row.data.pricePerQuintalPaise)}
                           </p>
                         </td>
-                        <td className="py-3.5 px-3 text-right font-mono-figures text-[#3D5265]">
+                        <td className="py-3.5 px-3 text-right font-mono-figures text-[#334E68]">
                           {formatINR(row.data.revenuePaise)}
                         </td>
-                        <td className="py-3.5 px-3 text-right font-mono-figures text-[#3D5265]">
+                        <td className="py-3.5 px-3 text-right font-mono-figures text-[#334E68]">
                           {row.data.breakEvenPerQuintalPaise !== null
                             ? formatINR(row.data.breakEvenPerQuintalPaise)
                             : "Cannot cover"}
                         </td>
                         <td
-                          className={`py-3.5 px-5 text-right font-mono-figures font-medium ${
-                            row.data.isLoss ? "text-[#B91C1C]" : "text-[#15803D]"
+                          className={`py-3.5 px-5 text-right font-mono-figures font-semibold ${
+                            row.data.isLoss ? "text-[#DC2626]" : "text-[#4EA808]"
                           }`}
                         >
                           {formatINR(Math.abs(row.data.netPaise))}{" "}
-                          <span className="text-[13px] font-sans">
+                          <span className="text-[12px] font-sans">
                             {row.data.isLoss ? "loss" : "profit"}
                           </span>
                         </td>
@@ -338,10 +353,10 @@ export default function BudgetPage() {
                 </table>
               </div>
 
-              <div className="px-5 py-4 bg-[#F8F7F1] border-t border-[#10263B]/10 text-[14px] text-[#3D5265] space-y-1">
+              <div className="px-5 py-4 bg-[#EEF5F2] border-t border-[#DCE7E1] text-[13px] text-[#334E68] space-y-1">
                 <p>
                   Base net per acre:{" "}
-                  <span className="font-mono-figures font-medium text-[#10263B]">
+                  <span className="font-mono-figures font-bold text-[#062756]">
                     {formatINR(scenarios.base.netPerAcrePaise)} / acre
                   </span>
                 </p>
