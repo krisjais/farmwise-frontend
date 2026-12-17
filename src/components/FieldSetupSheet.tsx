@@ -13,7 +13,13 @@ import {
   ArrowRight,
   Lock,
   X,
+  Maximize2,
+  Minimize2,
+  Satellite,
+  Map as MapIcon,
+  Globe,
 } from "lucide-react";
+import { MaharashtraMap } from "@/components/MaharashtraMap";
 
 export interface VillageOption {
   villageCode: string;
@@ -54,23 +60,51 @@ interface FieldSetupSheetProps {
   onForgetLocation?: () => Promise<void>;
 }
 
-const PIN_BOUNDS = { minLat: 19.35, maxLat: 20.25, minLon: 74.85, maxLon: 75.70 };
+const MAHARASHTRA_BOUNDS = { minLat: 15.6, maxLat: 22.1, minLon: 72.6, maxLon: 80.9 };
+const MAHARASHTRA_CENTER = { lat: 19.35, lon: 76.75 };
 
-function coordsToPercent(lat: number, lon: number) {
-  const x = ((lon - PIN_BOUNDS.minLon) / (PIN_BOUNDS.maxLon - PIN_BOUNDS.minLon)) * 100;
-  const y = ((PIN_BOUNDS.maxLat - lat) / (PIN_BOUNDS.maxLat - PIN_BOUNDS.minLat)) * 100;
+const MAHARASHTRA_FARMING_ZONES = [
+  { id: "aurangabad", name: "Chhatrapati Sambhajinagar", crops: "Pilot · Rice, Onion, Soybean", lat: 19.88, lon: 75.34, isPilot: true },
+  { id: "nashik", name: "Nashik · Niphad", crops: "Onion, Grapes, Vegetables", lat: 20.08, lon: 74.11, isPilot: false },
+  { id: "pune", name: "Pune · Baramati", crops: "Sugarcane, Onion, Bajra", lat: 18.15, lon: 74.58, isPilot: false },
+  { id: "kolhapur", name: "Kolhapur · Sangli", crops: "Paddy, Sugarcane, Turmeric", lat: 16.72, lon: 74.24, isPilot: false },
+  { id: "nagpur", name: "Nagpur · Wardha", crops: "Cotton, Soybean, Oranges", lat: 21.05, lon: 78.85, isPilot: false },
+  { id: "amravati", name: "Amravati · Akola", crops: "Soybean, Cotton, Tur", lat: 20.82, lon: 77.38, isPilot: false },
+  { id: "solapur", name: "Solapur · Pandharpur", crops: "Jowar, Pomegranate, Pulses", lat: 17.67, lon: 75.55, isPilot: false },
+  { id: "konkan", name: "Ratnagiri · Konkan", crops: "Kharif Paddy, Mango", lat: 17.02, lon: 73.32, isPilot: false },
+];
+
+function latLonToWorldPixel(lat: number, lon: number, zoom: number) {
+  const scale = 256 * Math.pow(2, zoom);
+  const x = ((lon + 180) / 360) * scale;
+  const clampedLat = Math.max(-85, Math.min(85, lat));
+  const sinLat = Math.sin((clampedLat * Math.PI) / 180);
+  const y = (0.5 - Math.log((1 + sinLat) / (1 - sinLat)) / (4 * Math.PI)) * scale;
+  return { x, y };
+}
+
+function worldPixelToLatLon(wx: number, wy: number, zoom: number) {
+  const scale = 256 * Math.pow(2, zoom);
+  const lon = (wx / scale) * 360 - 180;
+  const n = Math.PI - (2 * Math.PI * wy) / scale;
+  const lat = (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
   return {
-    x: Math.min(94, Math.max(6, x)),
-    y: Math.min(92, Math.max(8, y)),
+    lat: Number(Math.min(MAHARASHTRA_BOUNDS.maxLat, Math.max(MAHARASHTRA_BOUNDS.minLat, lat)).toFixed(4)),
+    lon: Number(Math.min(MAHARASHTRA_BOUNDS.maxLon, Math.max(MAHARASHTRA_BOUNDS.minLon, lon)).toFixed(4)),
   };
 }
 
-function percentToCoords(pctX: number, pctY: number) {
-  const clampedX = Math.min(100, Math.max(0, pctX)) / 100;
-  const clampedY = Math.min(100, Math.max(0, pctY)) / 100;
-  const lon = Number((PIN_BOUNDS.minLon + clampedX * (PIN_BOUNDS.maxLon - PIN_BOUNDS.minLon)).toFixed(4));
-  const lat = Number((PIN_BOUNDS.maxLat - clampedY * (PIN_BOUNDS.maxLat - PIN_BOUNDS.minLat)).toFixed(4));
-  return { lat, lon };
+function buildTileViewport(centerLat: number, centerLon: number, zoom: number) {
+  const cp = latLonToWorldPixel(centerLat, centerLon, zoom);
+  const cx = Math.floor(cp.x / 256);
+  const cy = Math.floor(cp.y / 256);
+  const cols = [cx - 1, cx, cx + 1];
+  const rows = cp.y % 256 < 128 ? [cy - 1, cy] : [cy, cy + 1];
+  const originX = cols[0] * 256;
+  const originY = rows[0] * 256;
+  const widthPx = cols.length * 256;
+  const heightPx = rows.length * 256;
+  return { zoom, cols, rows, originX, originY, widthPx, heightPx };
 }
 
 export function FieldSetupSheet({
@@ -98,6 +132,9 @@ export function FieldSetupSheet({
   const [pinCoords, setPinCoords] = useState<{ lat: number; lon: number } | null>(null);
   const [pinMoved, setPinMoved] = useState(false);
   const [mapLoadFailed, setMapLoadFailed] = useState(false);
+  const [mapFullscreen, setMapFullscreen] = useState(false);
+  const [mapLayer, setMapLayer] = useState<"satellite" | "street">("satellite");
+  const [mapScope, setMapScope] = useState<"maharashtra" | "field">("maharashtra");
 
   const [fieldName, setFieldName] = useState(existingFieldName ?? "My Main Plot");
   const [area, setArea] = useState("2");
@@ -189,6 +226,9 @@ export function FieldSetupSheet({
         const data = await res.json();
         const best = data.candidates?.[0] as (VillageOption & { distanceKm: number }) | undefined;
         if (best) {
+          setDistrictFilter("all");
+          setTalukaFilter("all");
+          setSearchQuery("");
           setSelectedCode(best.villageCode);
           setGpsStatus(
             accuracyM !== undefined
@@ -254,11 +294,31 @@ export function FieldSetupSheet({
     setTimeout(() => searchRef.current?.focus(), 60);
   };
 
+  const activeCoords = pinCoords ?? selectedVillage?.centroid ?? { lat: 19.95, lon: 75.30 };
+  const viewport = useMemo(() => {
+    const zoom = mapScope === "maharashtra" ? 6 : 12;
+    const center = mapScope === "maharashtra" ? MAHARASHTRA_CENTER : activeCoords;
+    return buildTileViewport(center.lat, center.lon, zoom);
+  }, [mapScope, activeCoords]);
+
+  const toViewportPercent = useCallback(
+    (lat: number, lon: number) => {
+      const wp = latLonToWorldPixel(lat, lon, viewport.zoom);
+      return {
+        x: ((wp.x - viewport.originX) / viewport.widthPx) * 100,
+        y: ((wp.y - viewport.originY) / viewport.heightPx) * 100,
+      };
+    },
+    [viewport]
+  );
+
   const handlePinMapClick = async (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
-    const pctX = ((e.clientX - rect.left) / rect.width) * 100;
-    const pctY = ((e.clientY - rect.top) / rect.height) * 100;
-    const next = percentToCoords(pctX, pctY);
+    const pctX = (e.clientX - rect.left) / rect.width;
+    const pctY = (e.clientY - rect.top) / rect.height;
+    const wx = viewport.originX + pctX * viewport.widthPx;
+    const wy = viewport.originY + pctY * viewport.heightPx;
+    const next = worldPixelToLatLon(wx, wy, viewport.zoom);
     setPinCoords(next);
     setPinMoved(true);
     setGpsAccuracyM(null);
@@ -268,8 +328,8 @@ export function FieldSetupSheet({
   const handleNudgePin = async (dLat: number, dLon: number) => {
     const base = pinCoords ?? selectedVillage?.centroid ?? { lat: 19.95, lon: 75.30 };
     const next = {
-      lat: Number(Math.min(PIN_BOUNDS.maxLat, Math.max(PIN_BOUNDS.minLat, base.lat + dLat)).toFixed(4)),
-      lon: Number(Math.min(PIN_BOUNDS.maxLon, Math.max(PIN_BOUNDS.minLon, base.lon + dLon)).toFixed(4)),
+      lat: Number(Math.min(MAHARASHTRA_BOUNDS.maxLat, Math.max(MAHARASHTRA_BOUNDS.minLat, base.lat + dLat)).toFixed(4)),
+      lon: Number(Math.min(MAHARASHTRA_BOUNDS.maxLon, Math.max(MAHARASHTRA_BOUNDS.minLon, base.lon + dLon)).toFixed(4)),
     };
     setPinCoords(next);
     setPinMoved(true);
@@ -317,8 +377,7 @@ export function FieldSetupSheet({
 
   if (!open) return null;
 
-  const activeCoords = pinCoords ?? selectedVillage?.centroid ?? { lat: 19.95, lon: 75.30 };
-  const pinPos = coordsToPercent(activeCoords.lat, activeCoords.lon);
+  const pinPos = toViewportPercent(activeCoords.lat, activeCoords.lon);
 
   return (
     <div
@@ -451,7 +510,13 @@ export function FieldSetupSheet({
             )}
 
             {/* Moveable Pin Locator */}
-            <div className="rounded-xl border border-[#DCE7E1] bg-[#F4F8F6] p-3 space-y-2.5">
+            <div
+              className={
+                mapFullscreen
+                  ? "fixed inset-0 z-[60] bg-white p-4 sm:p-6 flex flex-col gap-3"
+                  : "rounded-xl border border-[#DCE7E1] bg-[#F4F8F6] p-3 space-y-2.5"
+              }
+            >
               <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
                 <span className="font-semibold text-[#062756]">
                   Detected area:{" "}
@@ -459,49 +524,75 @@ export function FieldSetupSheet({
                     ? `${selectedVillage.nameEn}, ${selectedVillage.talukaNameEn} Taluka, ${selectedVillage.districtNameEn}`
                     : "Select village"}
                 </span>
-                <span className="font-mono-figures text-[#007A6E] font-medium">
-                  {gpsAccuracyM !== null
-                    ? `Accuracy ±${gpsAccuracyM} m`
-                    : pinMoved
-                      ? "Adjusted pin"
-                      : "Village area"}
-                </span>
-              </div>
-
-              <div
-                role="application"
-                aria-label="Interactive field pin area — click to move pin or use nudge buttons"
-                onClick={handlePinMapClick}
-                className="relative h-36 rounded-lg overflow-hidden border border-[#DCE7E1] bg-[#E8F3EE] cursor-crosshair select-none"
-              >
-                {!mapLoadFailed ? (
-                  <img
-                    src={`https://staticmap.openstreetmap.de/staticmap.php?center=${activeCoords.lat.toFixed(3)},${activeCoords.lon.toFixed(3)}&zoom=11&size=600x200`}
-                    alt=""
-                    onError={() => setMapLoadFailed(true)}
-                    className="w-full h-full object-cover opacity-55 pointer-events-none"
-                  />
-                ) : null}
-                <div
-                  className="absolute inset-0 pointer-events-none"
-                  style={{
-                    backgroundImage:
-                      "linear-gradient(to right, rgba(6,39,86,0.08) 1px, transparent 1px), linear-gradient(to bottom, rgba(6,39,86,0.08) 1px, transparent 1px)",
-                    backgroundSize: "24px 24px",
-                  }}
-                />
-                <div
-                  className="absolute -translate-x-1/2 -translate-y-full pointer-events-none flex flex-col items-center"
-                  style={{ left: `${pinPos.x}%`, top: `${pinPos.y}%` }}
-                >
-                  <span className="px-2 py-0.5 rounded bg-[#062756] text-white text-[10px] font-semibold shadow-sm whitespace-nowrap mb-1">
-                    {selectedVillage?.nameEn ?? "Field pin"}
-                  </span>
-                  <div className="w-5 h-5 rounded-full bg-[#57B809] border-2 border-white shadow-md flex items-center justify-center">
-                    <span className="w-1.5 h-1.5 rounded-full bg-white" />
-                  </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setMapScope((s) => (s === "maharashtra" ? "field" : "maharashtra"))}
+                    className="h-7 px-2.5 rounded-lg bg-white border border-[#DCE7E1] text-[#062756] hover:bg-[#E0F2EF] inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer"
+                  >
+                    <Globe className="w-3.5 h-3.5 text-[#007A6E]" />
+                    <span>{mapScope === "maharashtra" ? "Zoom to pin" : "Whole Maharashtra"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMapLoadFailed(false);
+                      setMapLayer((l) => (l === "satellite" ? "street" : "satellite"));
+                    }}
+                    className={`h-7 px-2.5 rounded-lg border inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer ${
+                      mapLayer === "satellite"
+                        ? "bg-[#062756] text-white border-[#062756]"
+                        : "bg-white text-[#062756] border-[#DCE7E1] hover:bg-[#E0F2EF]"
+                    }`}
+                  >
+                    {mapLayer === "satellite" ? (
+                      <>
+                        <Satellite className="w-3.5 h-3.5 text-[#86EFAC]" />
+                        <span>Satellite</span>
+                      </>
+                    ) : (
+                      <>
+                        <MapIcon className="w-3.5 h-3.5 text-[#007A6E]" />
+                        <span>Street</span>
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMapFullscreen((fs) => !fs)}
+                    aria-label={mapFullscreen ? "Exit full screen map" : "Open full screen map"}
+                    title={mapFullscreen ? "Exit full screen" : "Full screen map"}
+                    className="h-7 px-2.5 rounded-lg bg-white border border-[#DCE7E1] text-[#062756] hover:bg-[#E0F2EF] inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer"
+                  >
+                    {mapFullscreen ? (
+                      <>
+                        <Minimize2 className="w-3.5 h-3.5 text-[#007A6E]" />
+                        <span>Exit full screen</span>
+                      </>
+                    ) : (
+                      <>
+                        <Maximize2 className="w-3.5 h-3.5 text-[#007A6E]" />
+                        <span>Full screen</span>
+                      </>
+                    )}
+                  </button>
                 </div>
               </div>
+
+              <MaharashtraMap
+                lat={activeCoords.lat}
+                lon={activeCoords.lon}
+                pinLabel={selectedVillage?.nameEn ?? "Field"}
+                layer={mapLayer}
+                scope={mapScope}
+                fullscreen={mapFullscreen}
+                onSelectCoords={async (nextLat, nextLon) => {
+                  setPinCoords({ lat: nextLat, lon: nextLon });
+                  setPinMoved(true);
+                  setGpsAccuracyM(null);
+                  await resolveCoords(nextLat, nextLon);
+                }}
+              />
 
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[11px] text-[#5C728A]">
@@ -552,7 +643,20 @@ export function FieldSetupSheet({
                 <select
                   id="setup-taluka"
                   value={talukaFilter}
-                  onChange={(e) => setTalukaFilter(e.target.value)}
+                  onChange={(e) => {
+                    const nextTaluka = e.target.value;
+                    setTalukaFilter(nextTaluka);
+                    if (nextTaluka !== "all") {
+                      const firstMatch = villages.find(
+                        (v) =>
+                          v.talukaNameEn === nextTaluka &&
+                          (districtFilter === "all" || v.districtNameEn === districtFilter)
+                      );
+                      if (firstMatch) {
+                        handleVillageSelectChange(firstMatch.villageCode);
+                      }
+                    }
+                  }}
                   className="w-full h-9 px-2.5 rounded-lg bg-[#F4F8F6] border border-[#DCE7E1] text-[13px] text-[#062756]"
                 >
                   <option value="all">All talukas</option>

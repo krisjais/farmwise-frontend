@@ -646,14 +646,31 @@ function FarmContent() {
                   GPS locates the field; it cannot measure soil chemistry. Lab reports and 250 m map estimates are always kept separate.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowSoilForm((s) => !s)}
-                className="h-10 px-4 rounded-lg bg-[#062756] hover:bg-[#0B3570] text-white text-[13px] font-semibold inline-flex items-center gap-2 shrink-0 transition-colors cursor-pointer"
+                <button
+                  type="button"
+                  onClick={() => setShowSoilForm((s) => !s)}
+                  className="h-10 px-4 rounded-lg bg-[#062756] hover:bg-[#0B3570] text-white text-[13px] font-semibold inline-flex items-center gap-2 shrink-0 transition-colors cursor-pointer"
+                >
+                  <FlaskConical className="w-4 h-4 text-[#86EFAC]" />
+                  <span>{t.addSoilTest}</span>
+                </button>
+            </div>
+
+            {/* AI Soil Report Analyzer Entry Point */}
+            <div className="rounded-xl bg-gradient-to-r from-[#E0F2EF]/70 to-[#ECFAD9]/70 border border-[#007A6E]/25 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <p className="text-[14px] font-bold text-[#062756]">Understand my report with AI</p>
+                <p className="text-[12px] text-[#334E68]">
+                  Upload your soil test report and let FarmWise AI explain it in simple language.
+                </p>
+              </div>
+              <Link
+                href={`/soil-report?fieldId=${encodeURIComponent(activeField.id)}`}
+                className="h-10 px-4 rounded-lg bg-[#007A6E] hover:bg-[#006157] text-white text-[13px] font-semibold inline-flex items-center gap-2 shrink-0 transition-colors"
               >
-                <FlaskConical className="w-4 h-4 text-[#86EFAC]" />
-                <span>{t.addSoilTest}</span>
-              </button>
+                <span>Understand my report with AI</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
             </div>
 
             {showSoilForm && (

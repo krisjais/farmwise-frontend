@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { CloudRain, TrendingUp, AlertTriangle, CheckCircle2, HelpCircle, ChevronDown, ArrowRight } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { ActiveFarmBar, type ActiveFieldOption } from "@/components/ActiveFarmBar";
 import { SectionBanner } from "@/components/DashboardWidgets";
 import { useFarmWise } from "@/components/FarmWiseProvider";
 import { formatINR } from "@/domain";
@@ -38,7 +39,8 @@ const STATUS_DISPLAY: Record<CropEval["status"], { label: string; bg: string; te
 };
 
 export default function ComparePage() {
-  const { user, locale, selectedVillageCode } = useFarmWise();
+  const { user, locale, selectedVillageCode, activeFieldId } = useFarmWise();
+  const [activeField, setActiveField] = useState<ActiveFieldOption | null>(null);
   const [season, setSeason] = useState<"kharif" | "rabi" | "summer">("kharif");
   const [waterOverride, setWaterOverride] = useState<"reliable" | "moderate" | "uncertain" | "rainfed_only" | "unknown">("uncertain");
   const [drainageOverride, setDrainageOverride] = useState<"well_drained" | "moderate" | "poor" | "unknown">("moderate");
@@ -49,47 +51,69 @@ export default function ComparePage() {
   const [openWhy, setOpenWhy] = useState<Record<string, boolean>>({});
   const [mobileCropIdx, setMobileCropIdx] = useState(0);
 
-  const runComparison = useCallback(async () => {
-    const res = await fetch("/api/v1/comparisons", {
+  const handleFieldResolved = useCallback((field: ActiveFieldOption | null) => {
+    setActiveField(field);
+    if (field) {
+      setSeason(field.season);
+      setWaterOverride(field.waterReliability);
+      setDrainageOverride(field.drainage);
+    }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const targetFieldId = user && (activeField?.id || activeFieldId) ? (activeField?.id ?? activeFieldId!) : "guest_preview";
+    const targetArea = activeField?.areaAcres ?? 2;
+
+    fetch("/api/v1/comparisons", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "include",
+      signal: controller.signal,
       body: JSON.stringify({
-        fieldId: "guest_preview",
+        fieldId: targetFieldId,
         season,
         cropIds: ["rice", "onion", "soybean"],
         locale,
         waterReliability: waterOverride,
         drainage: drainageOverride,
-        areaAcres: 2,
+        areaAcres: targetArea,
       }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setResults(data.results ?? []);
-    }
-  }, [season, locale, waterOverride, drainageOverride]);
-
-  useEffect(() => {
-    runComparison();
-  }, [runComparison]);
-
-  useEffect(() => {
-    fetch(`/api/v1/weather?villageCode=${encodeURIComponent(selectedVillageCode)}`)
+    })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => d && setWeather(d))
+      .then((data) => {
+        if (data && !controller.signal.aborted) {
+          setResults(data.results ?? []);
+        }
+      })
       .catch(() => {});
 
-    fetch("/api/v1/markets/prices")
+    return () => controller.abort();
+  }, [user, activeField, activeFieldId, season, locale, waterOverride, drainageOverride]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const villageCode = activeField?.villageCode ?? selectedVillageCode;
+
+    fetch(`/api/v1/weather?villageCode=${encodeURIComponent(villageCode)}`, { signal: controller.signal })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
-        if (d) {
+        if (d && !controller.signal.aborted) setWeather(d);
+      })
+      .catch(() => {});
+
+    fetch("/api/v1/markets/prices", { signal: controller.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d && !controller.signal.aborted) {
           setMandi(d.observations ?? []);
           setMandiNote(d.note ?? "");
         }
       })
       .catch(() => {});
-  }, [selectedVillageCode]);
+
+    return () => controller.abort();
+  }, [activeField?.villageCode, selectedVillageCode]);
 
   const getCropTitle = (c: CropEval["cropName"]) => {
     if (locale === "hi-IN") return c.hi;
@@ -114,6 +138,8 @@ export default function ComparePage() {
             <ArrowRight className="w-4 h-4" strokeWidth={1.75} />
           </Link>
         </SectionBanner>
+
+        <ActiveFarmBar onFieldResolved={handleFieldResolved} />
 
         {/* Assumption controls (lets farmer test flipping water / drainage immediately) */}
         <section className="dash-card p-5 grid grid-cols-1 sm:grid-cols-3 gap-4">

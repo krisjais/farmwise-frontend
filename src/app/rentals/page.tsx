@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { MapPin, CheckCircle2, X, AlertCircle, LogIn } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { ActiveFarmBar } from "@/components/ActiveFarmBar";
 import { SectionBanner } from "@/components/DashboardWidgets";
 import { useFarmWise } from "@/components/FarmWiseProvider";
 import { formatINR } from "@/domain";
@@ -19,6 +20,9 @@ interface AssetItem {
   villageName: string;
   photoUrl: string;
   termsVersion: number;
+  distanceKm?: number | null;
+  distanceKind?: "straight_line_km" | null;
+  isDemoListing?: boolean;
   charges: {
     baseRatePaise: number;
     deliveryPaise: number;
@@ -48,12 +52,14 @@ export default function RentalsPage() {
 function RentalsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { user, demoLogin, t } = useFarmWise();
+  const { user, demoLogin, t, activeFieldId } = useFarmWise();
 
   const initialCategory = searchParams.get("category") ?? "all";
   const requestedAssetId = searchParams.get("asset");
 
   const [category, setCategory] = useState(initialCategory);
+  const [maxDistanceKm, setMaxDistanceKm] = useState<string>("");
+  const [sortBy, setSortBy] = useState<"distance" | "price" | "savings">("distance");
   const [assets, setAssets] = useState<AssetItem[]>([]);
   const [selectedAsset, setSelectedAsset] = useState<AssetItem | null>(null);
   const [startDate, setStartDate] = useState(searchParams.get("startDate") ?? "2026-12-12");
@@ -69,35 +75,47 @@ function RentalsContent() {
     }
   }, [searchParams]);
 
-  const loadAssets = useCallback(async () => {
-    const res = await fetch(`/api/v1/assets?category=${encodeURIComponent(category)}`);
-    if (res.ok) {
-      const data = await res.json();
-      const loaded = (data.assets ?? []) as AssetItem[];
-      setAssets(loaded);
-      // Resume prior selection returned from sign-in or query param
-      const pendingRaw = typeof window !== "undefined" ? window.sessionStorage.getItem("fw_pending_rental") : null;
-      let targetId = requestedAssetId;
-      if (!targetId && pendingRaw) {
-        try {
-          const parsed = JSON.parse(pendingRaw);
-          targetId = parsed.assetId;
-          if (parsed.startDate) setStartDate(parsed.startDate);
-          if (parsed.endDate) setEndDate(parsed.endDate);
-        } catch {
-          // ignore
-        }
-      }
-      if (targetId) {
-        const match = loaded.find((a) => a.id === targetId);
-        if (match) setSelectedAsset(match);
-      }
-    }
-  }, [category, requestedAssetId]);
-
   useEffect(() => {
-    loadAssets();
-  }, [loadAssets]);
+    const controller = new AbortController();
+    const params = new URLSearchParams({ category });
+    if (user && activeFieldId) {
+      params.set("fieldId", activeFieldId);
+      params.set("sortBy", sortBy);
+      if (maxDistanceKm) params.set("maxDistanceKm", maxDistanceKm);
+    } else if (sortBy !== "distance") {
+      params.set("sortBy", sortBy);
+    }
+
+    fetch(`/api/v1/assets?${params.toString()}`, {
+      credentials: "include",
+      signal: controller.signal,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!data || controller.signal.aborted) return;
+        const loaded = (data.assets ?? []) as AssetItem[];
+        setAssets(loaded);
+        const pendingRaw = typeof window !== "undefined" ? window.sessionStorage.getItem("fw_pending_rental") : null;
+        let targetId = requestedAssetId;
+        if (!targetId && pendingRaw) {
+          try {
+            const parsed = JSON.parse(pendingRaw);
+            targetId = parsed.assetId;
+            if (parsed.startDate) setStartDate(parsed.startDate);
+            if (parsed.endDate) setEndDate(parsed.endDate);
+          } catch {
+            // ignore
+          }
+        }
+        if (targetId) {
+          const match = loaded.find((a) => a.id === targetId);
+          if (match) setSelectedAsset(match);
+        }
+      })
+      .catch(() => {});
+
+    return () => controller.abort();
+  }, [category, requestedAssetId, user, activeFieldId, maxDistanceKm, sortBy]);
 
   const preserveAndSignInHref = selectedAsset
     ? `/login?next=${encodeURIComponent(`/rentals?asset=${selectedAsset.id}&startDate=${startDate}&endDate=${endDate}`)}`
@@ -199,6 +217,39 @@ function RentalsContent() {
           </div>
         </SectionBanner>
 
+        <ActiveFarmBar />
+
+        {user && activeFieldId && (
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-[#DCE7E1] rounded-xl px-4 py-2.5 text-[13px]">
+            <span className="text-[#5C728A]">
+              Distances are <strong className="text-[#062756]">straight-line estimates</strong> from your active farm (actual road distance may be longer).
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Filter by maximum straight-line distance"
+                value={maxDistanceKm}
+                onChange={(e) => setMaxDistanceKm(e.target.value)}
+                className="h-8 px-2.5 rounded-lg border border-[#CBD5E1] text-[12px] text-[#062756]"
+              >
+                <option value="">Any distance</option>
+                <option value="15">Within 15 km</option>
+                <option value="30">Within 30 km</option>
+                <option value="50">Within 50 km</option>
+              </select>
+              <select
+                aria-label="Sort equipment"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as "distance" | "price" | "savings")}
+                className="h-8 px-2.5 rounded-lg border border-[#CBD5E1] text-[12px] text-[#062756]"
+              >
+                <option value="distance">Sort: Nearest</option>
+                <option value="price">Sort: Lowest cost</option>
+                <option value="savings">Sort: Highest savings</option>
+              </select>
+            </div>
+          </div>
+        )}
+
         {/* Listings Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {assets.map((asset) => (
@@ -215,13 +266,25 @@ function RentalsContent() {
                 <span className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-[#062756]/90 text-white text-[11px] font-semibold">
                   Save {asset.eligibility.savingPct}%
                 </span>
+                {asset.isDemoListing && (
+                  <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-[#FEF3C7]/95 text-[#92400E] border border-[#F59E0B] text-[10px] font-bold uppercase tracking-wider">
+                    Demo listing
+                  </span>
+                )}
               </div>
 
               <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
                 <div className="space-y-2">
-                  <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#007A6E]">
-                    <MapPin className="w-3.5 h-3.5" strokeWidth={1.75} />
-                    <span>{asset.villageName}</span>
+                  <div className="flex items-center justify-between gap-2 text-[12px] font-medium text-[#007A6E]">
+                    <span className="inline-flex items-center gap-1.5">
+                      <MapPin className="w-3.5 h-3.5" strokeWidth={1.75} />
+                      <span>{asset.villageName}</span>
+                    </span>
+                    {asset.distanceKm != null && (
+                      <span className="font-mono text-[11px] bg-[#E0F2EF] text-[#007A6E] px-2 py-0.5 rounded-full">
+                        ~{asset.distanceKm} km straight-line
+                      </span>
+                    )}
                   </div>
                   <h2 className="text-[19px] font-bold text-[#062756]">
                     {asset.title}

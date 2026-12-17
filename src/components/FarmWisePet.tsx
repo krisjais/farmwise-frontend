@@ -567,6 +567,7 @@ export function FarmWisePet() {
     if (loadingUser) return;
     const seq = ++syncSeqRef.current;
     setSyncingUpdates(true);
+    setFieldSnapshot((prev: any) => (prev?.field?.id && prev.field.id !== activeFieldId ? null : prev));
 
     try {
       let targetFieldId = activeFieldId;
@@ -624,9 +625,19 @@ export function FarmWisePet() {
 
   useEffect(() => {
     fetchPetUpdates();
+    const onSnapshotSynced = (e: Event) => {
+      const snap = (e as CustomEvent).detail;
+      if (snap?.field?.id) {
+        setResolvedFieldId(snap.field.id);
+        setFieldSnapshot(snap);
+        setLastSyncedAt(new Date().toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }));
+      }
+    };
+    window.addEventListener("fw:snapshot-synced", onSnapshotSynced);
     const timer = setInterval(fetchPetUpdates, 90_000);
     return () => {
       syncSeqRef.current += 1;
+      window.removeEventListener("fw:snapshot-synced", onSnapshotSynced);
       clearInterval(timer);
     };
   }, [fetchPetUpdates]);
@@ -700,12 +711,20 @@ export function FarmWisePet() {
           ? `${weather.current.tempC}°C`
           : "Temp unavailable";
       const rainMsg = weather.peakRainWindow?.summaryText ?? "Rain outlook updating";
+      const freshTag =
+        weather.freshness === "live"
+          ? "Live"
+          : weather.freshness === "cached"
+            ? "Cached"
+            : weather.freshness === "unavailable"
+              ? "Unavailable"
+              : "Demo data";
       items.push({
         id: "weather",
         category: "Weather",
         title: `${villageLabel}: ${temp}`,
         detail: rainMsg,
-        meta: `${weather.source ?? "Weather"} · ${weather.freshness === "sample" ? "Demo data" : "Live"}`,
+        meta: `${weather.source ?? "Weather"} · ${freshTag}`,
         href: "/dashboard",
         tone: "teal",
       });
@@ -968,9 +987,9 @@ export function FarmWisePet() {
             >
               <button
                 type="button"
-                title="Pat Moti"
-                aria-label="Pat Moti"
-                onClick={() => triggerHappy("Moo-yay! Checking your crops & weather right now!")}
+                title={`Pat ${activeDesignMeta.name}`}
+                aria-label={`Pat ${activeDesignMeta.name}`}
+                onClick={() => triggerHappy(activeDesignMeta.patLine)}
                 className="w-7 h-7 rounded-full hover:bg-[#ECFAD9] text-[#57B809] flex items-center justify-center cursor-pointer"
               >
                 <Heart className="w-3.5 h-3.5" />
@@ -999,7 +1018,7 @@ export function FarmWisePet() {
             <div
               role="button"
               tabIndex={0}
-              aria-label="Open Moti Farm AI Pet and live updates"
+              aria-label={`Open ${activeDesignMeta.name} Farm AI Pet and live updates`}
               onClick={handleOpenPetDrawer}
               onPointerDown={handlePointerDown}
               onPointerMove={handlePointerMove}
@@ -1030,7 +1049,7 @@ export function FarmWisePet() {
         <div
           role="dialog"
           aria-modal="false"
-          aria-label="Moti AI Farm Buddy"
+          aria-label={`${activeDesignMeta.name} AI Farm Buddy`}
           style={{ backgroundColor: "#FFFFFF" }}
           className="fixed bottom-3 right-3 left-3 sm:left-auto sm:bottom-5 sm:right-5 sm:w-[400px] h-[min(82dvh,600px)] z-50 rounded-2xl bg-white border border-[#DCE7E1] shadow-[0_24px_54px_-16px_rgba(6,39,86,0.3)] flex flex-col overflow-hidden"
         >
@@ -1053,9 +1072,29 @@ export function FarmWisePet() {
                   <h2 className="text-[15px] font-bold text-[#062756] leading-tight">
                     {activeDesignMeta.name} · Farm Buddy
                   </h2>
-                  <span className="px-1.5 py-0.5 rounded-full bg-[#ECFAD9] text-[#4EA808] text-[10px] font-bold">
-                    Live
-                  </span>
+                  {(() => {
+                    const isDemo = Boolean(fieldSnapshot?.isDemoEnvironment || generalSnapshot?.isDemoEnvironment);
+                    const wxFresh = fieldSnapshot?.weather?.metadata?.freshness ?? generalSnapshot?.weather?.freshness;
+                    const badgeText =
+                      wxFresh === "unavailable"
+                        ? "Data Unavailable"
+                        : wxFresh === "cached"
+                          ? "Cached Weather"
+                          : isDemo
+                            ? "Demo Mode"
+                            : "Live Weather";
+                    const badgeClass =
+                      wxFresh === "unavailable"
+                        ? "bg-[#FEE2E2] text-[#B91C1C]"
+                        : isDemo || wxFresh === "cached"
+                          ? "bg-[#FEF3C7] text-[#92400E]"
+                          : "bg-[#ECFAD9] text-[#15803D]";
+                    return (
+                      <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${badgeClass}`}>
+                        {badgeText}
+                      </span>
+                    );
+                  })()}
                 </div>
                 <p className="text-[11px] text-[#007A6E] font-medium truncate">
                   {activeFieldObj ? `${activeFieldObj.name} · ${activeVillageName}` : activeVillageName}
@@ -1192,10 +1231,10 @@ export function FarmWisePet() {
                 </span>
                 <button
                   type="button"
-                  onClick={() => triggerHappy("All field, weather, crop & mandi checks synced!")}
+                  onClick={() => triggerHappy(activeDesignMeta.patLine)}
                   className="text-[#007A6E] font-semibold hover:underline cursor-pointer"
                 >
-                  Pat Moti ♥
+                  Pat {activeDesignMeta.name} ♥
                 </button>
               </div>
 

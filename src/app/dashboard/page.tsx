@@ -201,6 +201,9 @@ function DashboardContent() {
         }
         snapshotCacheRef.current.set(cacheKey, data);
         setSnapshot(data);
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("fw:snapshot-synced", { detail: data }));
+        }
       } catch {
         if (dashboardSeqRef.current !== seq) return;
         setDashboardError("Network error while loading field dashboard.");
@@ -495,6 +498,49 @@ function DashboardContent() {
           </button>
         </HeroGreetingBanner>
 
+        {/* Connected Farming Journey Strip */}
+        <nav
+          aria-label="Farming decision workflow"
+          className="grid grid-cols-2 lg:grid-cols-4 gap-2.5"
+        >
+          {[
+            {
+              step: "1",
+              title: locale === "hi-IN" ? "मिट्टी जांच" : locale === "mr-IN" ? "माती तपासणी" : "Soil Report",
+              href: activeFieldId ? `/soil-report?fieldId=${encodeURIComponent(activeFieldId)}` : "/soil-report",
+            },
+            {
+              step: "2",
+              title: locale === "hi-IN" ? "फसल तुलना" : locale === "mr-IN" ? "पीक तुलना" : "Crop Comparison",
+              href: "/compare",
+            },
+            {
+              step: "3",
+              title: locale === "hi-IN" ? "बजट और ब्रेक-ईवन" : locale === "mr-IN" ? "बजेट व ब्रेक-इव्हन" : "Budget & Break-Even",
+              href: "/budget",
+            },
+            {
+              step: "4",
+              title: locale === "hi-IN" ? "पास के उपकरण" : locale === "mr-IN" ? "जवळची अवजारे" : "Nearby Equipment",
+              href: "/rentals",
+            },
+          ].map((item) => (
+            <Link
+              key={item.step}
+              href={item.href}
+              className="dash-card dash-card-interactive px-3.5 py-2.5 flex items-center justify-between gap-2 text-[13px] font-semibold text-[#062756]"
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <span className="w-5 h-5 rounded-full bg-[#E0F2EF] text-[#007A6E] font-mono text-[11px] font-bold flex items-center justify-center shrink-0">
+                  {item.step}
+                </span>
+                <span className="truncate">{item.title}</span>
+              </span>
+              <ArrowRight className="w-3.5 h-3.5 text-[#007A6E] shrink-0" />
+            </Link>
+          ))}
+        </nav>
+
         {/* Mobile Quick Current Conditions Strip */}
         <div className="xl:hidden dash-card px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[13px]">
           <span className="font-mono-figures font-bold text-[#062756]">
@@ -570,7 +616,6 @@ function DashboardContent() {
                   deltaTone="neutral"
                   icon={Sprout}
                   tone="navy"
-                  sparkData={[1.2, 1.5, 1.8, snapshot.field.areaAcres, snapshot.field.areaAcres]}
                 />
                 {snapshot.earnings?.plan ? (
                   <KpiSparkCard
@@ -580,7 +625,6 @@ function DashboardContent() {
                     deltaTone={snapshot.earnings.plan.isLoss ? "danger" : "positive"}
                     icon={IndianRupee}
                     tone="leaf"
-                    sparkData={[4000, 6200, 7500, 9100, Math.max(1000, Math.round(snapshot.earnings.plan.projectedNetPaise / 100))]}
                   />
                 ) : (
                   <KpiSparkCard
@@ -590,7 +634,6 @@ function DashboardContent() {
                     deltaTone="positive"
                     icon={Tractor}
                     tone="teal"
-                    sparkData={[15, 22, 28, 34, equipmentList[0]?.savingPct ?? 25]}
                   />
                 )}
               </section>
@@ -722,6 +765,13 @@ function DashboardContent() {
                         : "Unknown"}
                     </p>
                     <p className="text-[12px] text-[#007A6E] font-medium mt-1">{weatherData.current?.conditionLabel}</p>
+                    {(weatherData.current?.feelsLikeC !== null || weatherData.current?.humidityPct !== null) && (
+                      <p className="text-[11px] text-[#5C728A] mt-1">
+                        {weatherData.current?.feelsLikeC !== null ? `Feels ${weatherData.current.feelsLikeC}°C` : ""}
+                        {weatherData.current?.humidityPct !== null ? ` · Humidity ${weatherData.current.humidityPct}%` : ""}
+                        {weatherData.current?.windSpeedKmh !== null ? ` · Wind ${weatherData.current.windSpeedKmh} km/h` : ""}
+                      </p>
+                    )}
                   </div>
 
                   <div className="sm:col-span-2 rounded-xl bg-[#F4F8F6] p-3.5 border border-[#DCE7E1] flex flex-col justify-between gap-2">
@@ -737,17 +787,22 @@ function DashboardContent() {
                             ? `${weatherData.rows[0].precipitationMm} mm`
                             : "Unknown"}
                         </span>{" "}
-                        · Warning: {weatherData.warning?.active ? weatherData.warning.title : "No active warning"}
+                        ·{" "}
+                        {weatherData.warning?.active
+                          ? `Warning: ${weatherData.warning.title}`
+                          : weatherData.warning?.confirmedClear
+                            ? "Warning: No active warning (IMD confirmed)"
+                            : "Weather alerts: IMD feed not connected"}
                       </p>
                     </div>
                     <p className="text-[11px] text-[#5C728A]">{weatherData.limitationNote}</p>
                   </div>
                 </div>
               ) : (
-                <div className="rounded-xl bg-[#F4F8F6] p-4 border border-[#DCE7E1] text-[13px] text-[#334E68]">
+                <div className="rounded-xl bg-[#FEE2E2]/50 p-4 border border-[#FECACA] text-[13px] text-[#991B1B]">
                   {loadingDashboard
                     ? "Checking local Open-Meteo forecast..."
-                    : "Live forecast is unavailable right now. Crop suitability and budget tools remain available."}
+                    : weatherData?.unavailableMessage ?? "Live weather is currently unavailable. Please try again later."}
                 </div>
               )}
 
@@ -846,7 +901,7 @@ function DashboardContent() {
                           {snapshot.soil.mapEstimate.value} pH (estimate)
                         </p>
                         <p className="text-[11px] text-[#334E68]">
-                          {snapshot.soil.mapEstimate.datasetVersion} · No lab date on file
+                          Your estimated soil pH is {snapshot.soil.mapEstimate.value} (250 m grid covers multiple plots). Add a recent soil test report to improve accuracy.
                         </p>
                       </>
                     ) : (
@@ -867,6 +922,12 @@ function DashboardContent() {
                   >
                     <FlaskConical className="w-3.5 h-3.5 text-[#86EFAC]" />
                     <span>{t.addSoilTest}</span>
+                  </Link>
+                  <Link
+                    href={`/soil-report?fieldId=${encodeURIComponent(snapshot.field.id)}`}
+                    className="h-9 px-3.5 rounded-lg bg-[#007A6E] hover:bg-[#006157] text-white text-[13px] font-semibold inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    <span>Understand my report with AI</span>
                   </Link>
                   {snapshot.field.hasSavedPin && (
                     <button
@@ -916,9 +977,14 @@ function DashboardContent() {
                           <div className="flex items-center justify-between gap-1.5">
                             <span className="font-bold text-[14px] text-[#062756]">{crop.cropName.en}</span>
                             <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${statusTone}`}>
-                              {crop.confidence}
+                              {crop.suitabilityLabel ?? crop.status}
                             </span>
                           </div>
+                          <p className="text-[11px] text-[#5C728A]">
+                            Confidence: <strong className="capitalize text-[#062756]">{crop.confidence}</strong>
+                            {crop.waterRequirement ? ` · Water: ${crop.waterRequirement}` : ""}
+                            {crop.sowingWindow ? ` · ${crop.sowingWindow}` : ""}
+                          </p>
                           <p className="text-[12px] text-[#334E68] leading-snug">{crop.primaryReason}</p>
                         </div>
                         {crop.unansweredQuestion && (
@@ -969,6 +1035,11 @@ function DashboardContent() {
                             : "Unavailable"}
                         </span>
                       </div>
+                      <p className="pt-1.5 border-t border-[#DCE7E1] text-[11px] text-[#5C728A]">
+                        Assumptions: <span className="font-mono-figures font-semibold text-[#062756]">{snapshot.earnings.plan.expectedSaleableQuintals} qtl</span> ×{" "}
+                        <span className="font-mono-figures font-semibold text-[#062756]">{formatINR(snapshot.earnings.plan.expectedPricePerQuintalPaise)}/qtl</span>{" "}
+                        (your expected price; projected profit is an estimate)
+                      </p>
                     </div>
                   ) : (
                     <p className="text-[13px] text-[#334E68]">
@@ -978,7 +1049,9 @@ function DashboardContent() {
 
                   {mandiData?.observations?.length > 0 ? (
                     <div className="space-y-1.5 text-[12px]">
-                      <p className="font-semibold text-[#5C728A]">Dated local mandi quote</p>
+                      <p className="font-semibold text-[#5C728A]">
+                        Historical mandi reference (separate from your expected price)
+                      </p>
                       {mandiData.observations.slice(0, 2).map((obs: any) => (
                         <div key={obs.id} className="flex items-center justify-between gap-2 rounded-lg bg-[#F4F8F6] px-3 py-2 border border-[#DCE7E1]">
                           <div className="min-w-0">
@@ -1032,7 +1105,10 @@ function DashboardContent() {
                             <div className="min-w-0">
                               <p className="text-[13px] font-bold text-[#062756] truncate">{item.title}</p>
                               <p className="text-[11px] text-[#5C728A] truncate">
-                                {item.villageName} · {item.availableToday === false ? "Check dates" : "Available today"}
+                                {item.villageName}
+                                {item.distanceKm !== null && item.distanceKm !== undefined ? ` · ~${item.distanceKm} km away` : ""}
+                                {item.availableToday === false ? " · Check dates" : " · Available today"}
+                                {item.isDemoListing ? " · Demo" : ""}
                               </p>
                             </div>
                             <div className="text-right shrink-0">

@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Save, Tractor, CheckCircle2, Volume2, Square, ArrowRight } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { ActiveFarmBar, type ActiveFieldOption } from "@/components/ActiveFarmBar";
 import { SectionBanner } from "@/components/DashboardWidgets";
 import { useFarmWise } from "@/components/FarmWiseProvider";
 import { speakText, stopSpeaking } from "@/lib/i18n";
@@ -23,56 +24,92 @@ const DEFAULT_LINES: CostLine[] = [
 ];
 
 export default function BudgetPage() {
-  const { user, demoLogin, locale, t } = useFarmWise();
+  const { user, demoLogin, locale, t, activeFieldId } = useFarmWise();
 
+  const [activeField, setActiveField] = useState<ActiveFieldOption | null>(null);
   const [planId, setPlanId] = useState<string | null>(null);
-  const [planName, setPlanName] = useState("Meera Kharif Rice Plan (2 Acres)");
+  const [planName, setPlanName] = useState("Season Budget Plan");
   const [areaAcres, setAreaAcres] = useState(2);
   const [yieldQuintals, setYieldQuintals] = useState(20);
   const [priceRupees, setPriceRupees] = useState(2000);
   const [costLines, setCostLines] = useState<CostLine[]>(DEFAULT_LINES);
   const [lastRentalNotice, setLastRentalNotice] = useState<string | null>(null);
+  const [needsRefresh, setNeedsRefresh] = useState(false);
   const [planVersion, setPlanVersion] = useState(1);
+  const [loadingPlan, setLoadingPlan] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [speaking, setSpeaking] = useState(false);
 
-  const loadPlans = useCallback(async () => {
-    if (!user) return;
-    const res = await fetch("/api/v1/plans", { credentials: "include" });
-    if (res.ok) {
-      const data = await res.json();
-      const first = data.plans?.[0];
-      if (first) {
-        setPlanId(first.id);
-        setPlanName(first.name);
-        setAreaAcres(first.areaAcres);
-        setYieldQuintals(first.expectedSaleableQuintals);
-        setPriceRupees(Math.round(first.expectedPricePerQuintalPaise / 100));
-        setCostLines(first.costLines);
-        setLastRentalNotice(first.lastRentalNotice ?? null);
-        setPlanVersion(first.version ?? 1);
-      }
-    }
-  }, [user]);
+  const handleFieldResolved = useCallback((field: ActiveFieldOption | null) => {
+    setActiveField(field);
+  }, []);
 
   useEffect(() => {
-    loadPlans().then(() => {
-      if (typeof window === "undefined") return;
-      const pendingRaw = window.sessionStorage.getItem("fw_pending_budget");
-      if (pendingRaw) {
-        try {
-          const d = JSON.parse(pendingRaw);
-          if (typeof d.yieldQuintals === "number") setYieldQuintals(d.yieldQuintals);
-          if (typeof d.priceRupees === "number") setPriceRupees(d.priceRupees);
-          if (Array.isArray(d.costLines)) setCostLines(d.costLines);
-          window.sessionStorage.removeItem("fw_pending_budget");
-        } catch {
-          // ignore
+    if (!user) return;
+    const targetFieldId = activeField?.id ?? activeFieldId;
+    if (!targetFieldId) return;
+
+    const controller = new AbortController();
+    setLoadingPlan(true);
+    setSavedMsg(null);
+
+    fetch(`/api/v1/plans?fieldId=${encodeURIComponent(targetFieldId)}`, {
+      credentials: "include",
+      signal: controller.signal,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!data || controller.signal.aborted) return;
+        const matched = data.plans?.[0];
+        if (matched) {
+          setPlanId(matched.id);
+          setPlanName(matched.name);
+          setAreaAcres(matched.areaAcres);
+          setYieldQuintals(matched.expectedSaleableQuintals);
+          setPriceRupees(Math.round(matched.expectedPricePerQuintalPaise / 100));
+          setCostLines(matched.costLines);
+          setLastRentalNotice(matched.lastRentalNotice ?? null);
+          setNeedsRefresh(Boolean(matched.needsRefresh));
+          setPlanVersion(matched.version ?? 1);
+        } else {
+          // Field has no saved plan yet — reset to clean field-scoped defaults (never leak another farm's plan)
+          const fieldCrop = activeField?.plannedCrop || "Kharif";
+          const fieldArea = activeField?.areaAcres ?? 2;
+          setPlanId(null);
+          setPlanName(`${activeField?.name ?? "Active Farm"} · ${fieldCrop} Plan`);
+          setAreaAcres(fieldArea);
+          setYieldQuintals(Math.round(fieldArea * 10));
+          setPriceRupees(2200);
+          setCostLines(DEFAULT_LINES);
+          setLastRentalNotice(null);
+          setNeedsRefresh(false);
+          setPlanVersion(1);
         }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingPlan(false);
+      });
+
+    return () => controller.abort();
+  }, [user, activeField, activeFieldId]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const pendingRaw = window.sessionStorage.getItem("fw_pending_budget");
+    if (pendingRaw) {
+      try {
+        const d = JSON.parse(pendingRaw);
+        if (typeof d.yieldQuintals === "number") setYieldQuintals(d.yieldQuintals);
+        if (typeof d.priceRupees === "number") setPriceRupees(d.priceRupees);
+        if (Array.isArray(d.costLines)) setCostLines(d.costLines);
+        window.sessionStorage.removeItem("fw_pending_budget");
+      } catch {
+        // ignore
       }
-    });
-  }, [loadPlans]);
+    }
+  }, []);
 
   const scenarios = useMemo(() => {
     return generateFourScenarios({
@@ -105,24 +142,53 @@ export default function BudgetPage() {
       window.location.href = `/login?next=${encodeURIComponent("/budget")}`;
       return;
     }
-    if (!planId) return;
+    const targetFieldId = activeField?.id ?? activeFieldId;
+    if (!planId && !targetFieldId) return;
     setSaving(true);
     setSavedMsg(null);
     try {
-      const res = await fetch(`/api/v1/plans/${planId}/scenarios`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({
-          expectedSaleableQuintals: yieldQuintals,
-          expectedPricePerQuintalPaise: Math.round(priceRupees * 100),
-          costLines,
-        }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setPlanVersion(data.plan.version);
-        setSavedMsg(`Saved as Plan v${data.plan.version}. Previous version preserved in history.`);
+      if (!planId && targetFieldId) {
+        const res = await fetch("/api/v1/plans", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({
+            fieldId: targetFieldId,
+            cropId: activeField?.plannedCrop?.toLowerCase().includes("soy")
+              ? "soybean"
+              : activeField?.plannedCrop?.toLowerCase().includes("onion")
+                ? "onion"
+                : "rice",
+            name: planName,
+            expectedSaleableQuintals: yieldQuintals,
+            expectedPricePerQuintalPaise: Math.round(priceRupees * 100),
+            costLines,
+          }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setPlanId(data.plan.id);
+          setPlanVersion(data.plan.version ?? 1);
+          setNeedsRefresh(false);
+          setSavedMsg(`Created Plan v${data.plan.version ?? 1} for ${activeField?.name ?? "this farm"}.`);
+        }
+      } else if (planId) {
+        const res = await fetch(`/api/v1/plans/${planId}/scenarios`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({
+            expectedSaleableQuintals: yieldQuintals,
+            expectedPricePerQuintalPaise: Math.round(priceRupees * 100),
+            costLines,
+          }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setPlanVersion(data.plan.version);
+          setNeedsRefresh(false);
+          setSavedMsg(`Saved as Plan v${data.plan.version}. Previous version preserved in history.`);
+        }
       }
     } finally {
       setSaving(false);
@@ -179,6 +245,20 @@ export default function BudgetPage() {
             </button>
           )}
         </SectionBanner>
+
+        <ActiveFarmBar onFieldResolved={handleFieldResolved} />
+
+        {loadingPlan && (
+          <div className="dash-card p-4 text-[13px] text-[#5C728A]">
+            Loading budget plan for {activeField?.name ?? "selected farm"}...
+          </div>
+        )}
+
+        {needsRefresh && (
+          <div className="rounded-xl bg-[#FEF3C7] border border-[#F59E0B] px-4 py-3 text-[13px] text-[#92400E]">
+            Field details (area, crop, season, or water) changed since this plan was saved. Review your assumptions and click Save to refresh.
+          </div>
+        )}
 
         {/* Highlight Banner when an owner accepts a rental */}
         {lastRentalNotice && (
@@ -277,9 +357,15 @@ export default function BudgetPage() {
                 </div>
               ))}
 
-              <div className="pt-2 flex items-center justify-between text-[15px] font-bold text-[#062756]">
-                <span>Total active costs</span>
-                <span className="font-mono-figures text-[18px] text-[#007A6E]">{formatINR(scenarios.base.totalCostPaise)}</span>
+              <div className="pt-2 space-y-1">
+                <div className="flex items-center justify-between text-[15px] font-bold text-[#062756]">
+                  <span>Total active costs</span>
+                  <span className="font-mono-figures text-[18px] text-[#007A6E]">{formatINR(scenarios.base.totalCostPaise)}</span>
+                </div>
+                <div className="flex items-center justify-between text-[12px] text-[#5C728A]">
+                  <span>Actual: {formatINR(scenarios.base.actualCostPaise)} · Projected: {formatINR(scenarios.base.projectedCostPaise)}</span>
+                  <span>Break-even yield: {scenarios.base.breakEvenQuintals != null ? `${scenarios.base.breakEvenQuintals} q` : "—"}</span>
+                </div>
               </div>
             </div>
 

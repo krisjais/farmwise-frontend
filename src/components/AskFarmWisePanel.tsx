@@ -48,6 +48,8 @@ export interface ChatTurn {
   followUpQuestion?: string | null;
   action?: AssistantAction | null;
   providerMode?: "gemini" | "rule_based";
+  fieldName?: string;
+  villageName?: string;
   createdAt?: string;
 }
 
@@ -55,6 +57,7 @@ interface AskFarmWisePanelProps {
   fieldId: string | null;
   fieldName?: string;
   villageName?: string;
+  reportId?: string | null;
   dashboardVersion?: string;
   variant?: "desktop" | "mobile_sheet" | "pet_drawer";
   open?: boolean;
@@ -75,6 +78,7 @@ export function AskFarmWisePanel({
   fieldId,
   fieldName,
   villageName,
+  reportId,
   dashboardVersion,
   variant = "desktop",
   open = true,
@@ -123,6 +127,7 @@ export function AskFarmWisePanel({
   const askSeqRef = useRef<number>(0);
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const recognitionRef = useRef<any>(null);
 
   useEffect(() => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
@@ -236,6 +241,7 @@ export function AskFarmWisePanel({
             message: clean,
             language: locale,
             fieldId,
+            reportId: reportId ?? undefined,
             conversationId: conversationId ?? undefined,
             dashboardVersion,
             mode: modeToSend,
@@ -277,7 +283,7 @@ export function AskFarmWisePanel({
         const nowIso = new Date().toISOString();
         setMessages((prev) => [
           ...prev,
-          { id: `u_${nowIso}`, role: "user", text: clean, createdAt: nowIso },
+          { id: `u_${nowIso}`, role: "user", text: clean, fieldName, villageName, createdAt: nowIso },
           data.turn,
         ]);
         setDraft("");
@@ -324,14 +330,28 @@ export function AskFarmWisePanel({
       setMicNote("Microphone input is disabled in voice settings. Enable it or type your question.");
       return;
     }
+    if (listeningMic && recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // Ignore stop errors
+      }
+      setListeningMic(false);
+      return;
+    }
     if (typeof window === "undefined") return;
+    if (!window.isSecureContext) {
+      setMicNote("Voice dictation requires HTTPS or localhost. Type your question below.");
+      return;
+    }
     const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SpeechRec) {
-      setMicNote("Voice dictation is unavailable on this browser. Type your question below.");
+      setMicNote("Voice dictation is unavailable on this browser. Try Chrome or Edge, or type below.");
       return;
     }
     try {
       const rec = new SpeechRec();
+      recognitionRef.current = rec;
       rec.lang = locale;
       rec.interimResults = false;
       rec.maxAlternatives = 1;
@@ -345,9 +365,24 @@ export function AskFarmWisePanel({
         }
         setListeningMic(false);
       };
-      rec.onerror = () => {
+      rec.onerror = (event: any) => {
         setListeningMic(false);
-        setMicNote("Microphone access was blocked or timed out. Type your question below.");
+        const errCode = String(event?.error ?? "");
+        if (errCode === "network") {
+          setMicNote(
+            "Browser speech service is blocked or offline (Brave disables Web Speech by default — use Chrome/Edge or type below)."
+          );
+        } else if (errCode === "not-allowed" || errCode === "service-not-allowed") {
+          setMicNote(
+            "Microphone permission was denied. Allow mic access in browser site settings, or type your question below."
+          );
+        } else if (errCode === "no-speech") {
+          setMicNote("No speech detected. Tap the mic and speak clearly, or type your question below.");
+        } else if (errCode === "audio-capture") {
+          setMicNote("No microphone was found on this device. Type your question below.");
+        } else {
+          setMicNote("Voice dictation could not start. Type your question below.");
+        }
       };
       rec.onend = () => {
         setListeningMic(false);
@@ -503,7 +538,7 @@ export function AskFarmWisePanel({
               type="button"
               onClick={() =>
                 speakText(
-                  "नमस्ते, आज फूलंब्री में बारिश की संभावना 60 प्रतिशत है।",
+                  "नमस्ते, मैं फार्मवाइज हूँ। आज आपके खेत का मौसम और फसल जांचें।",
                   "hi-IN",
                   undefined,
                   preferredVoiceUri
@@ -611,9 +646,33 @@ export function AskFarmWisePanel({
               <p className="text-[12px] text-[#5C728A]">Loading field conversation...</p>
             )}
 
+            {/* Historical Location Change Banner */}
+            {(() => {
+              const lastTurn = messages[messages.length - 1];
+              if (lastTurn?.villageName && villageName && lastTurn.villageName !== villageName) {
+                return (
+                  <div className="rounded-lg bg-[#FEF3C7] border border-[#FDE68A] px-3 py-2 text-[11px] text-[#92400E]">
+                    Showing earlier saved messages from <strong>{lastTurn.villageName}</strong>. Ask a new question below for live <strong>{villageName}</strong> data.
+                  </div>
+                );
+              }
+              return null;
+            })()}
+
             {/* Messages */}
             <div className="space-y-3 pt-1">
-              {messages.map((m) => (
+              {messages.map((m) => {
+                const isOldVillage = Boolean(m.villageName && villageName && m.villageName !== villageName);
+                const timeLabel = m.createdAt
+                  ? new Date(m.createdAt).toLocaleString("en-IN", {
+                      timeZone: "Asia/Kolkata",
+                      day: "numeric",
+                      month: "short",
+                      hour: "numeric",
+                      minute: "2-digit",
+                    })
+                  : null;
+                return (
                 <div
                   key={m.id}
                   className={
@@ -622,6 +681,14 @@ export function AskFarmWisePanel({
                       : "rounded-xl bg-white border border-[#DCE7E1] p-3.5 space-y-2.5 shadow-2xs"
                   }
                 >
+                  {(m.villageName || timeLabel) && (
+                    <div className={`flex items-center justify-between gap-2 text-[10px] mb-1 ${m.role === "user" ? "text-[#CBE6DC]" : "text-[#5C728A]"}`}>
+                      <span>
+                        {m.villageName ? `${isOldVillage ? "Historical · " : ""}${m.villageName}` : ""}
+                      </span>
+                      {timeLabel && <span className="font-mono-figures">{timeLabel} IST</span>}
+                    </div>
+                  )}
                   {m.role === "user" ? (
                     <p>{m.text}</p>
                   ) : (
@@ -691,7 +758,8 @@ export function AskFarmWisePanel({
                     </>
                   )}
                 </div>
-              ))}
+                );
+              })}
 
               {sending && (
                 <div className="rounded-xl bg-white border border-[#DCE7E1] p-3 text-[13px] text-[#5C728A]">

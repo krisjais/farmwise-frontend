@@ -395,11 +395,12 @@ export function KpiSparkCard({
   deltaTone?: "positive" | "warning" | "danger" | "neutral";
   icon: LucideIcon;
   tone?: SparkTone;
-  sparkData: number[];
+  sparkData?: number[];
 }) {
   const palette = TONE_MAP[tone];
   const gradientId = React.useId();
-  const { line, area } = useMemo(() => buildSparkPath(sparkData, 84, 34), [sparkData]);
+  const hasSpark = Boolean(sparkData && sparkData.length >= 2);
+  const { line, area } = useMemo(() => buildSparkPath(sparkData ?? [], 84, 34), [sparkData]);
   const deltaColor =
     deltaTone === "danger"
       ? "text-[#DC2626]"
@@ -424,16 +425,18 @@ export function KpiSparkCard({
         </div>
       </div>
 
-      <svg viewBox="0 0 84 34" className="w-[76px] h-[34px] shrink-0 overflow-visible" aria-hidden="true">
-        <defs>
-          <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={palette.fill} stopOpacity="0.28" />
-            <stop offset="100%" stopColor={palette.fill} stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        <path d={area} fill={`url(#${gradientId})`} className="fw-fade-area" />
-        <path d={line} fill="none" stroke={palette.stroke} strokeWidth="2.2" strokeLinecap="round" className="fw-draw-line" />
-      </svg>
+      {hasSpark && (
+        <svg viewBox="0 0 84 34" className="w-[76px] h-[34px] shrink-0 overflow-visible" aria-hidden="true">
+          <defs>
+            <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={palette.fill} stopOpacity="0.28" />
+              <stop offset="100%" stopColor={palette.fill} stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          <path d={area} fill={`url(#${gradientId})`} className="fw-fade-area" />
+          <path d={line} fill="none" stroke={palette.stroke} strokeWidth="2.2" strokeLinecap="round" className="fw-draw-line" />
+        </svg>
+      )}
     </div>
   );
 }
@@ -1249,8 +1252,8 @@ export function CropFieldPulseCard({
               </div>
             ) : (
               <div>
-                <p className="font-mono-figures text-[18px] font-bold leading-tight">19° / 30°C</p>
-                <p className="text-[11px] text-[#CBE6DC] mt-0.5">Pilot forecast ready · Connect API for live</p>
+                <p className="font-mono-figures text-[16px] font-bold leading-tight">Weather unavailable</p>
+                <p className="text-[11px] text-[#CBE6DC] mt-0.5">Live forecast could not be loaded</p>
               </div>
             )}
           </div>
