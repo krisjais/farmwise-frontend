@@ -642,10 +642,18 @@ export function FarmWisePet() {
     };
   }, [fetchPetUpdates]);
 
+  const isQuietDockRoute =
+    Boolean(pathname?.startsWith("/rentals")) ||
+    Boolean(pathname?.startsWith("/bookings")) ||
+    Boolean(pathname?.startsWith("/owner"));
+
   // Crawl along the bottom edge + float smoothly across safe-zone spots
   useEffect(() => {
-    if (!roamEnabled || drawerOpen || minimized || isHovered || dragging) {
+    if (isQuietDockRoute || !roamEnabled || drawerOpen || minimized || isHovered || dragging) {
       setGait("rest");
+      if (isQuietDockRoute) {
+        updatePos({ x: 0, y: 0 });
+      }
       return;
     }
     if (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -694,7 +702,7 @@ export function FarmWisePet() {
     return () => {
       if (timeoutId) clearTimeout(timeoutId);
     };
-  }, [roamEnabled, drawerOpen, minimized, isHovered, dragging]);
+  }, [isQuietDockRoute, roamEnabled, drawerOpen, minimized, isHovered, dragging]);
 
   // Build grounded live farm update feed from real snapshot values
   const liveUpdates = useMemo<UpdateCardItem[]>(() => {
@@ -906,17 +914,21 @@ export function FarmWisePet() {
   const activeVillageName =
     activeFieldObj?.villageName ?? generalSnapshot?.village?.nameEn ?? "Maharashtra Pilot";
 
-  if (minimized && !drawerOpen) {
+  if ((minimized || isQuietDockRoute) && !drawerOpen) {
     return (
-      <div className="fixed bottom-4 right-4 z-40">
+      <div className="fixed bottom-3 right-3 z-40">
         <button
           type="button"
           onClick={() => {
             setMinimized(false);
-            triggerHappy("Moo-hello! Need a field update?");
+            if (isQuietDockRoute) {
+              setDrawerOpen(true);
+            } else {
+              triggerHappy("Moo-hello! Need a field update?");
+            }
           }}
           aria-label="Wake up Moti AI Pet"
-          className="h-11 px-3.5 rounded-full bg-white border border-[#C7EE94] shadow-lg flex items-center gap-2 text-[13px] font-semibold text-[#062756] hover:bg-[#ECFAD9] cursor-pointer transition-colors"
+          className="h-10 px-3.5 rounded-full bg-white/95 backdrop-blur-xs border border-[#C7EE94] shadow-md flex items-center gap-2 text-[13px] font-semibold text-[#062756] hover:bg-[#ECFAD9] cursor-pointer transition-colors"
         >
           <span className="w-2.5 h-2.5 rounded-full bg-[#57B809] animate-pulse" />
           <span>Moti Buddy</span>
@@ -948,7 +960,7 @@ export function FarmWisePet() {
           className="fixed bottom-4 right-4 sm:right-6 z-40 flex flex-col items-end gap-2 select-none pointer-events-none"
         >
           {/* Proactive Cute Speech Bubble */}
-          {!bubbleDismissed && activeBubble && (
+          {!isQuietDockRoute && !bubbleDismissed && activeBubble && (
             <div className="pointer-events-auto max-w-[235px] sm:max-w-[265px] rounded-2xl rounded-br-md bg-white/95 backdrop-blur-xs border border-[#DCE7E1] shadow-[0_12px_28px_-10px_rgba(6,39,86,0.22)] px-3 py-2.5 text-[12px] text-[#062756]">
               <div className="flex items-start justify-between gap-2">
                 <button

@@ -68,7 +68,7 @@ export default function BudgetPage() {
           setAreaAcres(matched.areaAcres);
           setYieldQuintals(matched.expectedSaleableQuintals);
           setPriceRupees(Math.round(matched.expectedPricePerQuintalPaise / 100));
-          setCostLines(matched.costLines);
+          setCostLines([...matched.costLines, ...(data.unassignedRentals ?? [])]);
           setLastRentalNotice(matched.lastRentalNotice ?? null);
           setNeedsRefresh(Boolean(matched.needsRefresh));
           setPlanVersion(matched.version ?? 1);
@@ -81,7 +81,7 @@ export default function BudgetPage() {
           setAreaAcres(fieldArea);
           setYieldQuintals(Math.round(fieldArea * 10));
           setPriceRupees(2200);
-          setCostLines(DEFAULT_LINES);
+          setCostLines([...DEFAULT_LINES, ...(data.unassignedRentals ?? [])]);
           setLastRentalNotice(null);
           setNeedsRefresh(false);
           setPlanVersion(1);
@@ -370,7 +370,7 @@ export default function BudgetPage() {
             </div>
 
             <Link
-              href={`/rentals?planId=${planId ?? ""}&replaceLineId=pipe_est`}
+              href={`/rentals?category=pipes${planId ? `&planId=${encodeURIComponent(planId)}` : ""}${planId && costLines.some((line) => line.id === "pipe_est" && line.active) ? "&replaceLineId=pipe_est" : ""}`}
               className="w-full h-10 rounded-lg bg-[#062756] hover:bg-[#0B3570] text-white text-[13px] font-semibold flex items-center justify-center gap-2 transition-colors"
             >
               <Tractor className="w-4 h-4 text-[#86EFAC]" strokeWidth={1.75} />

@@ -1,14 +1,17 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useState } from "react";
+import React, { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { MapPin, CheckCircle2, X, AlertCircle, LogIn } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { ActiveFarmBar } from "@/components/ActiveFarmBar";
 import { SectionBanner } from "@/components/DashboardWidgets";
+import { RentalMap } from "@/components/RentalMap";
+import { rentalText } from "@/lib/rentalText";
 import { useFarmWise } from "@/components/FarmWiseProvider";
 import { formatINR } from "@/domain";
+import { rentalLocalDate, transportLabels, type TransportMode, type TransportQuote, type RentalCosts, type RentalPrice, type RentalQuote } from "@/lib/rentals";
 
 interface AssetItem {
   id: string;
@@ -20,30 +23,25 @@ interface AssetItem {
   villageName: string;
   photoUrl: string;
   termsVersion: number;
-  distanceKm?: number | null;
-  distanceKind?: "straight_line_km" | null;
+  distanceKm: number | null;
+  roadDistanceKm: number | null;
+  deliveryEtaMinutes: number | null;
   isDemoListing?: boolean;
-  charges: {
-    baseRatePaise: number;
-    deliveryPaise: number;
-    fuelPaise: number;
-    operatorPaise: number;
-    refundableDepositPaise: number;
-  };
-  eligibility: {
-    totalPaise: number;
-    cashDuePaise: number;
-    refundableDepositPaise: number;
-    referencePaise: number;
-    quoteCount: number;
-    savingPaise: number;
-    savingPct: number;
-  };
+  publicLocation: { type: "Point"; coordinates: [number, number] } | null;
+  transport: TransportQuote | null;
+  transportModes: TransportMode[];
+  charges: RentalCosts;
+  eligibility: RentalPrice;
+}
+
+interface DiscoveryResult {
+  assets: AssetItem[];
+  referenceField: { id: string; name: string; coordinates: [number, number] | null } | null;
 }
 
 export default function RentalsPage() {
   return (
-    <Suspense fallback={<AppShell><div className="dash-card p-6 text-[14px] text-[#5C728A]">Loading rentals...</div></AppShell>}>
+    <Suspense fallback={<AppShell><div className="dash-card p-6 text-[14px] text-[#5C728A]">Loading rentals…</div></AppShell>}>
       <RentalsContent />
     </Suspense>
   );
@@ -52,138 +50,172 @@ export default function RentalsPage() {
 function RentalsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { user, demoLogin, t, activeFieldId } = useFarmWise();
-
-  const initialCategory = searchParams.get("category") ?? "all";
+  const { user, demoLogin, t, activeFieldId, locale } = useFarmWise();
+  const tr = rentalText(locale);
   const requestedAssetId = searchParams.get("asset");
-
-  const [category, setCategory] = useState(initialCategory);
-  const [maxDistanceKm, setMaxDistanceKm] = useState<string>("");
-  const [sortBy, setSortBy] = useState<"distance" | "price" | "savings">("distance");
-  const [assets, setAssets] = useState<AssetItem[]>([]);
+  const userId = user?.id;
+  const [category, setCategory] = useState(searchParams.get("category") ?? "all");
+  const requestedRadius = searchParams.get("radiusKm");
+  const [radiusKm, setRadiusKm] = useState(requestedRadius && ["10", "15", "25", "50"].includes(requestedRadius) ? requestedRadius : "10");
+  const [view, setView] = useState<"list" | "map">("list");
+  const [mapSelection, setMapSelection] = useState<string | null>(null);
+  const [mapRoute, setMapRoute] = useState<{ assetId: string; road: { path: [number, number][] } | null } | null>(null);
+  const requestedMode = searchParams.get("transportMode");
+  const [searchMode, setSearchMode] = useState(requestedMode && Object.hasOwn(transportLabels, requestedMode) ? requestedMode : "");
+  const [data, setData] = useState<DiscoveryResult | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [searchError, setSearchError] = useState("");
   const [selectedAsset, setSelectedAsset] = useState<AssetItem | null>(null);
-  const [startDate, setStartDate] = useState(searchParams.get("startDate") ?? "2026-12-12");
-  const [endDate, setEndDate] = useState(searchParams.get("endDate") ?? "2026-12-13");
+  const [startDate, setStartDate] = useState(searchParams.get("startDate") ?? rentalLocalDate());
+  const [endDate, setEndDate] = useState(searchParams.get("endDate") ?? rentalLocalDate(1));
+  const [mode, setMode] = useState<TransportMode>("delivery_collection");
+  const [quote, setQuote] = useState<RentalQuote | null>(null);
   const [consentChecked, setConsentChecked] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const restored = useRef<string | null>(null);
+  const idempotencyKey = useRef("");
+  const assets = data?.assets ?? [];
+  const origin = data?.referenceField?.coordinates ?? null;
+  const mapAsset = assets.find((asset) => asset.id === mapSelection);
+  const mapAssetId = mapAsset?.id;
+  useEffect(() => {
+    if (!mapAssetId || !activeFieldId || view !== "map") return;
+    const controller = new AbortController();
+    const params = new URLSearchParams({ fieldId: activeFieldId, transportMode: searchMode });
+    fetch("/api/v1/assets/" + encodeURIComponent(mapAssetId) + "/route-preview?" + params, { signal: controller.signal, credentials: "include" })
+      .then((response) => response.ok ? response.json() : { road: null })
+      .then((result) => { if (!controller.signal.aborted) setMapRoute({ assetId: mapAssetId, road: result.road }); })
+      .catch(() => { if (!controller.signal.aborted) setMapRoute({ assetId: mapAssetId, road: null }); });
+    return () => controller.abort();
+  }, [mapAssetId, activeFieldId, searchMode, view]);
+  const distanceLabel = (asset: AssetItem | RentalQuote) => asset.roadDistanceKm != null ? asset.roadDistanceKm + " " + tr("road") : asset.distanceKm != null ? asset.distanceKm + " " + tr("straight") : tr("distanceUnknown");
 
   useEffect(() => {
-    const cat = searchParams.get("category");
-    if (cat && ["all", "pipes", "pump", "tractor"].includes(cat)) {
-      setCategory(cat);
+    setCategory(searchParams.get("category") ?? "all");
+    const queryRadius = searchParams.get("radiusKm");
+    if (queryRadius && ["10", "15", "25", "50"].includes(queryRadius)) setRadiusKm(queryRadius);
+    const queryMode = searchParams.get("transportMode");
+    if (queryMode && Object.hasOwn(transportLabels, queryMode)) setSearchMode(queryMode);
+    const start = searchParams.get("startDate");
+    const end = searchParams.get("endDate");
+    if (start && end && !searchParams.get("asset")) {
+      setStartDate(start);
+      setEndDate(end);
     }
   }, [searchParams]);
 
   useEffect(() => {
-    const controller = new AbortController();
-    const params = new URLSearchParams({ category });
-    if (user && activeFieldId) {
-      params.set("fieldId", activeFieldId);
-      params.set("sortBy", sortBy);
-      if (maxDistanceKm) params.set("maxDistanceKm", maxDistanceKm);
-    } else if (sortBy !== "distance") {
-      params.set("sortBy", sortBy);
-    }
+    setQuote(null);
+    setConsentChecked(false);
+  }, [userId, activeFieldId, startDate, endDate, mode, selectedAsset?.id]);
 
-    fetch(`/api/v1/assets?${params.toString()}`, {
-      credentials: "include",
-      signal: controller.signal,
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!data || controller.signal.aborted) return;
-        const loaded = (data.assets ?? []) as AssetItem[];
-        setAssets(loaded);
-        const pendingRaw = typeof window !== "undefined" ? window.sessionStorage.getItem("fw_pending_rental") : null;
-        let targetId = requestedAssetId;
-        if (!targetId && pendingRaw) {
-          try {
-            const parsed = JSON.parse(pendingRaw);
-            targetId = parsed.assetId;
-            if (parsed.startDate) setStartDate(parsed.startDate);
-            if (parsed.endDate) setEndDate(parsed.endDate);
-          } catch {
-            // ignore
+  useEffect(() => {
+    const controller = new AbortController();
+    const params = new URLSearchParams({ category, sortBy: "distance" });
+    if (userId && activeFieldId) {
+      params.set("fieldId", activeFieldId);
+      params.set("radiusKm", radiusKm);
+    }
+    if (searchMode) params.set("transportMode", searchMode);
+
+    setLoading(true);
+    setSearchError("");
+    fetch(`/api/v1/assets?${params}`, { credentials: "include", signal: controller.signal })
+      .then(async (res) => {
+        const result = await res.json();
+        if (!res.ok) throw new Error(result.error?.message ?? "Could not load equipment.");
+        if (controller.signal.aborted) return;
+        setData(result);
+        let target = requestedAssetId;
+        if (!target) {
+          try { target = JSON.parse(sessionStorage.getItem("fw_pending_rental") ?? "null")?.assetId; } catch {}
+        }
+        if (target && restored.current !== target) {
+          const asset = (result.assets as AssetItem[]).find((item) => item.id === target);
+          if (asset) {
+            restored.current = target;
+            setSelectedAsset(asset);
+            setMode(asset.transport?.mode ?? asset.transportModes[0] ?? "delivery_collection");
           }
         }
-        if (targetId) {
-          const match = loaded.find((a) => a.id === targetId);
-          if (match) setSelectedAsset(match);
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) {
+          setData(null);
+          setSearchError(err instanceof Error ? err.message : "Could not load equipment.");
         }
       })
-      .catch(() => {});
-
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [category, requestedAssetId, user, activeFieldId, maxDistanceKm, sortBy]);
+  }, [category, requestedAssetId, userId, activeFieldId, radiusKm, searchMode]);
 
-  const preserveAndSignInHref = selectedAsset
-    ? `/login?next=${encodeURIComponent(`/rentals?asset=${selectedAsset.id}&startDate=${startDate}&endDate=${endDate}`)}`
-    : `/login?next=${encodeURIComponent(`/rentals?category=${category}`)}`;
-
-  const handleRequestBooking = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedAsset) return;
+  function selectAsset(asset: AssetItem) {
+    setSelectedAsset(asset);
+    setMode(asset.transport?.mode ?? asset.transportModes[0] ?? "delivery_collection");
+    setQuote(null);
+    setConsentChecked(false);
     setErrorMsg(null);
+  }
 
+  const returnParams = new URLSearchParams(searchParams.toString());
+  if (selectedAsset) {
+    returnParams.set("asset", selectedAsset.id);
+    returnParams.set("startDate", startDate);
+    returnParams.set("endDate", endDate);
+  }
+  const preserveAndSignInHref = `/login?next=${encodeURIComponent(`/rentals?${returnParams}`)}`;
+
+  async function handleRequestBooking(event: React.FormEvent) {
+    event.preventDefault();
+    if (!selectedAsset || submitting) return;
     if (!user) {
-      if (typeof window !== "undefined") {
-        window.sessionStorage.setItem(
-          "fw_pending_rental",
-          JSON.stringify({ assetId: selectedAsset.id, startDate, endDate })
-        );
-      }
+      sessionStorage.setItem("fw_pending_rental", JSON.stringify({ assetId: selectedAsset.id, startDate, endDate }));
       router.push(preserveAndSignInHref);
       return;
     }
+    if (quote && !consentChecked) return;
 
+    setErrorMsg(null);
     setSubmitting(true);
     try {
-      // 1. Request fresh quote for chosen dates
-      const quoteRes = await fetch(`/api/v1/assets/${selectedAsset.id}/quote`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ startDate, endDate }),
-      });
-      const quoteData = await quoteRes.json();
-      if (!quoteRes.ok) {
-        setErrorMsg(quoteData.error?.message ?? "Could not generate quote.");
+      if (!quote) {
+        const response = await fetch(`/api/v1/assets/${encodeURIComponent(selectedAsset.id)}/quote`, {
+          method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ startDate, endDate, fieldId: activeFieldId || undefined, transportMode: mode }),
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error?.message ?? "Could not generate a rental quote.");
+        idempotencyKey.current = crypto.getRandomValues(new Uint32Array(4)).join("-");
+        setQuote(result.quote);
         return;
       }
 
-      // 2. Submit booking request with Idempotency-Key (links to Meera's plan if applicable)
-      const idemKey = `req_${selectedAsset.id}_${startDate}_${endDate}_${Date.now()}`;
-      const bkRes = await fetch("/api/v1/bookings", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Idempotency-Key": idemKey,
-        },
-        credentials: "include",
+      const response = await fetch("/api/v1/bookings", {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey.current },
         body: JSON.stringify({
-          quoteId: quoteData.quote.id,
-          planId: "plan_meera_rice",
-          replaceLineId: "pipe_est",
-          termsVersion: selectedAsset.termsVersion,
-          consentAccepted: true,
+          quoteId: quote.id, planId: searchParams.get("planId") || undefined,
+          replaceLineId: searchParams.get("replaceLineId") || undefined,
+          termsVersion: quote.termsVersion, consentAccepted: true,
         }),
       });
-      const bkData = await bkRes.json();
-      if (!bkRes.ok) {
-        setErrorMsg(bkData.error?.message ?? "Could not submit request.");
-        return;
+      const result = await response.json();
+      if (!response.ok) {
+        if (response.status === 409) {
+          setQuote(null);
+          setConsentChecked(false);
+        }
+        throw new Error(result.error?.message ?? "Could not send the request.");
       }
-
-      if (typeof window !== "undefined") {
-        window.sessionStorage.removeItem("fw_pending_rental");
-      }
-      setSelectedAsset(null);
+      sessionStorage.removeItem("fw_pending_rental");
       router.push("/bookings");
+    } catch (error) {
+      setErrorMsg(error instanceof Error ? error.message : "Could not confirm the request. Please try again.");
     } finally {
       setSubmitting(false);
     }
-  };
+  }
 
   return (
     <AppShell>
@@ -194,64 +226,70 @@ function RentalsContent() {
           subtitle="Every listing is checked against at least three independent local quotes. Farmers pay owners directly."
           art="rentals"
         >
-          <div className="flex flex-wrap gap-1.5">
-            {[
-              { id: "all", label: "All equipment" },
-              { id: "pipes", label: "Irrigation pipes" },
-              { id: "pump", label: "Water pumps" },
-              { id: "tractor", label: "Tractors" },
-            ].map((cat) => (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => setCategory(cat.id)}
-                className={`h-9 px-3.5 rounded-lg text-[13px] font-semibold transition-colors cursor-pointer ${
-                  category === cat.id
-                    ? "bg-[#062756] text-white"
-                    : "bg-white border border-[#DCE7E1] text-[#334E68] hover:bg-[#E0F2EF] hover:text-[#007A6E]"
-                }`}
-              >
-                {cat.label}
-              </button>
-            ))}
-          </div>
         </SectionBanner>
 
         <ActiveFarmBar />
 
-        {user && activeFieldId && (
-          <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-[#DCE7E1] rounded-xl px-4 py-2.5 text-[13px]">
-            <span className="text-[#5C728A]">
-              Distances are <strong className="text-[#062756]">straight-line estimates</strong> from your active farm (actual road distance may be longer).
-            </span>
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                aria-label="Filter by maximum straight-line distance"
-                value={maxDistanceKm}
-                onChange={(e) => setMaxDistanceKm(e.target.value)}
-                className="h-8 px-2.5 rounded-lg border border-[#CBD5E1] text-[12px] text-[#062756]"
-              >
-                <option value="">Any distance</option>
-                <option value="15">Within 15 km</option>
-                <option value="30">Within 30 km</option>
-                <option value="50">Within 50 km</option>
+        <section className="dash-card space-y-3 p-4" aria-label={tr("nearby")}>
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <label className="grid gap-1 text-[13px] text-[#334E68]">{tr("any")}
+              <select value={searchMode} onChange={(e) => { setSearchMode(e.target.value); setMapRoute(null); }} className="h-11 rounded-lg border border-[#CBD5E1] px-3">
+                <option value="">{tr("any")}</option>
+                {(Object.keys(transportLabels) as TransportMode[]).map((value) => <option key={value} value={value}>{tr(value)}</option>)}
               </select>
-              <select
-                aria-label="Sort equipment"
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as "distance" | "price" | "savings")}
-                className="h-8 px-2.5 rounded-lg border border-[#CBD5E1] text-[12px] text-[#062756]"
-              >
-                <option value="distance">Sort: Nearest</option>
-                <option value="price">Sort: Lowest cost</option>
-                <option value="savings">Sort: Highest savings</option>
-              </select>
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")} className="min-h-11 rounded-lg border border-[#CBD5E1] px-4 text-[13px] aria-pressed:bg-[#062756] aria-pressed:text-white">{tr("list")}</button>
+              <button type="button" aria-pressed={view === "map"} onClick={() => setView("map")} className="min-h-11 rounded-lg border border-[#CBD5E1] px-4 text-[13px] aria-pressed:bg-[#062756] aria-pressed:text-white">{tr("map")}</button>
             </div>
           </div>
+          {!origin && !loading && (
+            <div className="flex flex-wrap items-center gap-3 rounded-lg bg-[#EAF4EC] p-3">
+              <p className="text-[14px] text-[#334E68]">{tr("pinHelp")}</p>
+              <Link href={user ? "/farm?editLocation=1&returnTo=rentals" : "/login?next=%2Ffarm%3FeditLocation%3D1%26returnTo%3Drentals"} className="rounded-lg bg-[#007A6E] px-4 py-2.5 text-[14px] font-semibold text-white">{tr("setFarm")}</Link>
+            </div>
+          )}
+          {origin && <p className="text-[13px] text-[#5C728A]">{tr("results")} · {radiusKm} km · {assets.length}</p>}
+          {!loading && origin && assets.length < 3 && Number(radiusKm) < 50 && (
+            <div className="flex flex-wrap items-center gap-2 text-[13px]">
+              <span>{tr("expand")}</span>
+              {[15, 25, 50].filter((radius) => radius > Number(radiusKm)).map((radius) => (
+                <button type="button" key={radius} onClick={() => setRadiusKm(String(radius))} className="min-h-10 rounded-lg border border-[#DCE7E1] px-3 font-semibold text-[#007A6E]">{radius} km</button>
+              ))}
+            </div>
+          )}
+        </section>
+        {loading && <p role="status" className="text-[14px] text-[#334E68]">{tr("loading")}</p>}
+        {searchError && <p role="alert" className="text-[14px] text-[#B91C1C]">{tr("searchError")}</p>}
+        {!loading && !searchError && !assets.length && <p className="dash-card p-5 text-[14px] text-[#334E68]">{tr("noResults")}</p>}
+
+        {view === "map" && origin && (
+          <section className="dash-card space-y-3 p-4" aria-label={tr("map")}>
+            <RentalMap origin={origin} radiusKm={Number(radiusKm)} assets={assets} selectedId={mapSelection ?? undefined}
+              onSelect={(id) => { setMapSelection(id); setMapRoute(null); }}
+              path={mapRoute?.assetId === mapAsset?.id ? mapRoute?.road?.path : null}
+              label={tr("nearby")} farmLabel={tr("farmPin")} recenterLabel={tr("center")} failureLabel={tr("mapUnavailable")} />
+            <p className="text-[12px] text-[#5C728A]">{tr("mapHelp")}</p>
+            {mapAsset && (
+              <article className="space-y-2 rounded-xl border border-[#DCE7E1] bg-[#F4F8F6] p-4">
+                <h2 className="font-bold text-[#062756]">{mapAsset.title}</h2>
+                <p className="text-[13px]">{distanceLabel(mapAsset)}{mapAsset.deliveryEtaMinutes != null ? ` · ${mapAsset.deliveryEtaMinutes} ${tr("minutes")}` : ""}</p>
+                <p className="text-[13px]">{mapAsset.transportModes.map((option) => tr(option)).join(" · ") || tr("noTransport")} · {formatINR(mapAsset.eligibility.totalPaise)} / day</p>
+                {mapRoute?.assetId === mapAsset.id && !mapRoute.road && <p className="text-[13px] text-[#5C728A]">{tr("routeNone")}</p>}
+                <button type="button" onClick={() => selectAsset(mapAsset)} className="min-h-11 rounded-lg bg-[#007A6E] px-4 text-[14px] font-semibold text-white">{tr("details")}</button>
+              </article>
+            )}
+            <ul className="divide-y divide-[#DCE7E1]">
+              {assets.map((asset) => <li key={asset.id} className="flex flex-wrap justify-between gap-2 py-2 text-[13px]">
+                <button type="button" aria-pressed={mapSelection === asset.id} className="font-semibold text-[#007A6E] hover:underline" onClick={() => { setMapSelection(asset.id); setMapRoute(null); }}>{asset.title}</button>
+                <span>{distanceLabel(asset)} · {formatINR(asset.eligibility.totalPaise)}</span>
+              </li>)}
+            </ul>
+          </section>
         )}
 
         {/* Listings Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div className={view === "map" && origin ? "hidden" : "grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3"}>
           {assets.map((asset) => (
             <div
               key={asset.id}
@@ -263,9 +301,6 @@ function RentalsContent() {
                   alt={asset.title}
                   className="w-full h-full object-cover"
                 />
-                <span className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-[#062756]/90 text-white text-[11px] font-semibold">
-                  Save {asset.eligibility.savingPct}%
-                </span>
                 {asset.isDemoListing && (
                   <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-[#FEF3C7]/95 text-[#92400E] border border-[#F59E0B] text-[10px] font-bold uppercase tracking-wider">
                     Demo listing
@@ -280,9 +315,9 @@ function RentalsContent() {
                       <MapPin className="w-3.5 h-3.5" strokeWidth={1.75} />
                       <span>{asset.villageName}</span>
                     </span>
-                    {asset.distanceKm != null && (
+                    {(
                       <span className="font-mono text-[11px] bg-[#E0F2EF] text-[#007A6E] px-2 py-0.5 rounded-full">
-                        ~{asset.distanceKm} km straight-line
+                        {distanceLabel(asset)}
                       </span>
                     )}
                   </div>
@@ -300,25 +335,12 @@ function RentalsContent() {
                 {/* Full price first + savings */}
                 <div className="rounded-xl bg-[#F4F8F6] border border-[#DCE7E1] p-4 space-y-2">
                   <div className="flex items-baseline justify-between">
-                    <span className="text-[12px] font-medium text-[#5C728A]">All-in daily total</span>
+                    <span className="text-[12px] font-medium text-[#5C728A]">{tr("oneDay")}</span>
                     <span className="font-mono-figures text-[22px] font-bold text-[#062756]">
-                      {formatINR(asset.eligibility.totalPaise)}
+                      {formatINR(asset.transport ? asset.eligibility.totalPaise : asset.charges.baseRatePaise)}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between text-[12px]">
-                    <span className="text-[#5C728A]">
-                      Local median ({asset.eligibility.quoteCount} quotes)
-                    </span>
-                    <span className="font-mono-figures text-[#5C728A] line-through">
-                      {formatINR(asset.eligibility.referencePaise)}
-                    </span>
-                  </div>
-                  <div className="pt-2 border-t border-[#DCE7E1] flex items-center justify-between text-[13px] font-bold text-[#4EA808]">
-                    <span>You save</span>
-                    <span className="font-mono-figures px-2 py-0.5 rounded-full bg-[#ECFAD9]">
-                      {formatINR(asset.eligibility.savingPaise)} ({asset.eligibility.savingPct}%)
-                    </span>
-                  </div>
+                  <p className="text-[13px] text-[#334E68]">{asset.transport ? tr(asset.transport.mode) : tr("noTransport")}{asset.deliveryEtaMinutes != null ? " · " + asset.deliveryEtaMinutes + " " + tr("minutes") : ""}</p>
                   {asset.eligibility.refundableDepositPaise > 0 && (
                     <p className="text-[11px] text-[#5C728A]">
                       + {formatINR(asset.eligibility.refundableDepositPaise)} refundable deposit in cash due
@@ -328,11 +350,7 @@ function RentalsContent() {
 
                 <button
                   type="button"
-                  onClick={() => {
-                    setErrorMsg(null);
-                    setConsentChecked(false);
-                    setSelectedAsset(asset);
-                  }}
+                  onClick={() => selectAsset(asset)}
                   className="w-full h-10 rounded-lg bg-[#007A6E] hover:bg-[#006157] text-white text-[14px] font-semibold transition-colors cursor-pointer"
                 >
                   {t.seeAllCharges} &amp; {t.askToRent}
@@ -345,16 +363,16 @@ function RentalsContent() {
         {/* Receipt-Style Quote & Request Modal */}
         {selectedAsset && (
           <div className="fixed inset-0 z-50 bg-[#062756]/45 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="w-full max-w-lg rounded-2xl bg-white border border-[#DCE7E1] shadow-xl overflow-hidden">
+            <div className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-2xl bg-white border border-[#DCE7E1] shadow-xl" role="dialog" aria-modal="true" aria-labelledby="rental-dialog-title">
               <div className="px-5 py-4 bg-[#062756] text-white flex items-center justify-between">
-                <h2 className="text-[17px] font-bold">
+                <h2 id="rental-dialog-title" className="text-[17px] font-bold">
                   Request rental · {selectedAsset.title}
                 </h2>
                 <button
                   type="button"
-                  onClick={() => setSelectedAsset(null)}
+                  disabled={submitting} onClick={() => setSelectedAsset(null)}
                   className="w-8 h-8 rounded-lg hover:bg-white/10 flex items-center justify-center cursor-pointer"
-                  aria-label="Close"
+                  aria-label={tr("close")}
                 >
                   <X className="w-5 h-5" strokeWidth={1.75} />
                 </button>
@@ -370,9 +388,10 @@ function RentalsContent() {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[12px] font-semibold text-[#5C728A] mb-1">Start date</label>
+                    <label className="block text-[12px] font-semibold text-[#5C728A] mb-1">{tr("datesFrom")}</label>
                     <input
                       type="date"
+                      disabled={submitting}
                       required
                       value={startDate}
                       onChange={(e) => setStartDate(e.target.value)}
@@ -380,9 +399,10 @@ function RentalsContent() {
                     />
                   </div>
                   <div>
-                    <label className="block text-[12px] font-semibold text-[#5C728A] mb-1">End date (exclusive)</label>
+                    <label className="block text-[12px] font-semibold text-[#5C728A] mb-1">{tr("datesUntil")}</label>
                     <input
                       type="date"
+                      disabled={submitting}
                       required
                       value={endDate}
                       onChange={(e) => setEndDate(e.target.value)}
@@ -391,52 +411,39 @@ function RentalsContent() {
                   </div>
                 </div>
 
-                {/* Receipt Breakdown */}
-                <div className="rounded-xl bg-[#F4F8F6] border border-[#DCE7E1] p-4 space-y-2 text-[13px]">
-                  <div className="flex justify-between">
-                    <span className="text-[#5C728A]">Base hire</span>
-                    <span className="font-mono-figures text-[#062756]">{formatINR(selectedAsset.charges.baseRatePaise)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-[#5C728A]">Delivery</span>
-                    <span className="font-mono-figures text-[#062756]">{formatINR(selectedAsset.charges.deliveryPaise)}</span>
-                  </div>
-                  {selectedAsset.charges.fuelPaise > 0 && (
-                    <div className="flex justify-between">
-                      <span className="text-[#5C728A]">Fuel</span>
-                      <span className="font-mono-figures text-[#062756]">{formatINR(selectedAsset.charges.fuelPaise)}</span>
-                    </div>
-                  )}
-                  {selectedAsset.charges.operatorPaise > 0 && (
-                    <div className="flex justify-between">
-                      <span className="text-[#5C728A]">Operator</span>
-                      <span className="font-mono-figures text-[#062756]">{formatINR(selectedAsset.charges.operatorPaise)}</span>
-                    </div>
-                  )}
-                  <div className="pt-2 border-t border-[#DCE7E1] flex justify-between font-bold text-[#062756] text-[15px]">
-                    <span>All-in rental total (1 day)</span>
-                    <span className="font-mono-figures text-[#007A6E]">{formatINR(selectedAsset.eligibility.totalPaise)}</span>
-                  </div>
-                  {selectedAsset.charges.refundableDepositPaise > 0 && (
-                    <div className="flex justify-between text-[#5C728A]">
-                      <span>Refundable deposit (cash due at handover)</span>
-                      <span className="font-mono-figures">{formatINR(selectedAsset.charges.refundableDepositPaise)}</span>
-                    </div>
-                  )}
-                </div>
-
-                <label className="flex items-start gap-2.5 text-[13px] text-[#334E68] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    required
-                    checked={consentChecked}
-                    onChange={(e) => setConsentChecked(e.target.checked)}
-                    className="mt-1 w-4 h-4 accent-[#007A6E]"
-                  />
-                  <span>
-                    I understand this is a request (dates are reserved only when {selectedAsset.ownerName} accepts) and payment is made directly to the owner.
-                  </span>
+                <label className="grid gap-1 text-[13px] font-semibold text-[#334E68]">Transport for this rental
+                  <select disabled={submitting} value={mode} onChange={(event) => setMode(event.target.value as TransportMode)} className="h-10 rounded-lg border border-[#DCE7E1] px-3 text-[#062756]">
+                    {(selectedAsset.transportModes.length ? selectedAsset.transportModes : ["delivery_collection"] as const).map((option) => (
+                      <option key={option} value={option}>{tr(option)}</option>
+                    ))}
+                  </select>
                 </label>
+
+                {quote && (
+                  <>
+                    <div className="rounded-xl bg-[#F4F8F6] border border-[#DCE7E1] p-4 space-y-2 text-[13px]" aria-label="Quote breakdown">
+                      <p className="font-semibold text-[#062756]">{tr(quote.transport.mode)}{(quote.distanceKm != null || quote.roadDistanceKm != null) ? ` · ${distanceLabel(quote)}` : ""}</p>
+                      {quote.transport.deliveryEtaMinutes != null && <p className="text-[#5C728A]">{tr("delivery")} · {quote.transport.deliveryEtaMinutes} {tr("minutes")}</p>}
+                      {quote.transport.collectionEtaMinutes != null && <p className="text-[#5C728A]">{tr("collection")} · {quote.transport.collectionEtaMinutes} {tr("minutes")}</p>}
+                      {quote.transport.details?.equipmentWeightKg != null && <p className="text-[#5C728A]">{tr("weight")} · {quote.transport.details.equipmentWeightKg}</p>}
+                      {quote.transport.details?.equipmentSize && <p className="text-[#5C728A]">{tr("size")} · {quote.transport.details.equipmentSize}</p>}
+                      {quote.transport.details?.equipmentQuantity != null && <p className="text-[#5C728A]">{tr("quantity")} · {quote.transport.details.equipmentQuantity}</p>}
+                      {quote.transport.details?.vehicle && <p className="text-[#5C728A]">{tr("vehicleType")} · {tr(quote.transport.details.vehicle)}</p>}
+                      {[
+                        [`${tr("hire")} × ${quote.charges.chargeableUnits}`, quote.charges.baseRatePaise * quote.charges.chargeableUnits],
+                        [tr("delivery"), quote.charges.deliveryPaise], [tr("collection"), quote.charges.returnPaise],
+                        ["Fuel", quote.charges.fuelPaise], ["Operator", quote.charges.operatorPaise],
+                        ["Mandatory fees", quote.charges.mandatoryFeesPaise], ["Taxes", quote.charges.applicableTaxesPaise],
+                        ["Rental total", quote.eligibility.totalPaise], [tr("deposit"), quote.eligibility.refundableDepositPaise],
+                      ].map(([label, amount]) => <div key={label} className="flex justify-between gap-2"><span>{label}</span><span>{formatINR(Number(amount))}</span></div>)}
+                      <div className="flex justify-between gap-2 border-t border-[#DCE7E1] pt-2 font-bold text-[#062756]"><span>{tr("payable")}</span><span>{formatINR(quote.eligibility.cashDuePaise)}</span></div>
+                    </div>
+                    <label className="flex items-start gap-2.5 text-[13px] text-[#334E68]">
+                      <input type="checkbox" required checked={consentChecked} onChange={(e) => setConsentChecked(e.target.checked)} className="mt-1 size-4 accent-[#007A6E]" />
+                      <span>I accept these charges. Dates are reserved when the owner accepts, and payment goes directly to the owner.</span>
+                    </label>
+                  </>
+                )}
 
                 {!user && (
                   <div className="rounded-xl bg-[#F4F8F6] border border-[#DCE7E1] p-3.5 text-[13px] text-[#062756] flex flex-wrap items-center justify-between gap-2">
@@ -478,11 +485,11 @@ function RentalsContent() {
                   </button>
                   <button
                     type="submit"
-                    disabled={submitting || !consentChecked}
+                    disabled={submitting || Boolean(quote && !consentChecked)}
                     className="h-10 px-5 rounded-lg bg-[#007A6E] hover:bg-[#006157] disabled:opacity-50 text-white text-[13px] font-semibold inline-flex items-center gap-2 cursor-pointer"
                   >
                     <CheckCircle2 className="w-4 h-4" strokeWidth={1.75} />
-                    <span>{submitting ? "Checking request..." : t.askToRent}</span>
+                    <span>{submitting ? "Please wait…" : quote ? t.askToRent : user ? tr("checkPrice") : "Sign in to continue"}</span>
                   </button>
                 </div>
               </form>

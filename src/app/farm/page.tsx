@@ -88,6 +88,8 @@ function FarmContent() {
   const rawNext = searchParams.get("next");
   const safeNext = rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : null;
   const setupParam = searchParams.get("setup") === "1";
+  const editLocationParam = searchParams.get("editLocation") === "1";
+  const returnToRentals = searchParams.get("returnTo") === "rentals";
 
   const [villages, setVillages] = useState<VillageOption[]>([]);
   const [villageQuery, setVillageQuery] = useState("");
@@ -177,6 +179,11 @@ function FarmContent() {
 
   useEffect(() => {
     if (!fieldsLoaded || !user) return;
+    if (editLocationParam) {
+      setSetupSheetMode(fields.length ? "edit_location" : "onboarding");
+      setSetupSheetOpen(true);
+      return;
+    }
     if (setupParam) {
       setSetupSheetMode("onboarding");
       setSetupSheetOpen(true);
@@ -186,7 +193,7 @@ function FarmContent() {
       setSetupSheetMode("onboarding");
       setSetupSheetOpen(true);
     }
-  }, [fieldsLoaded, user, fields.length, setupSkipped, setupParam]);
+  }, [fieldsLoaded, user, fields.length, setupSkipped, setupParam, editLocationParam]);
 
   useEffect(() => {
     if (!activeField || !user) return;
@@ -219,6 +226,7 @@ function FarmContent() {
       setSetupSheetOpen(false);
       setFeedback("Field location updated.");
       await loadFields();
+      if (returnToRentals) router.push("/rentals");
       return;
     }
 
@@ -237,8 +245,8 @@ function FarmContent() {
     setSetupSheetOpen(false);
     setFeedback("Field confirmed and saved.");
     await loadFields();
-    if (safeNext) {
-      router.push(safeNext);
+    if (safeNext || returnToRentals) {
+      router.push(safeNext ?? "/rentals");
     }
   };
 

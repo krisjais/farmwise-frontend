@@ -7,6 +7,9 @@ import { AppShell } from "@/components/AppShell";
 import { SectionBanner } from "@/components/DashboardWidgets";
 import { useFarmWise } from "@/components/FarmWiseProvider";
 import { formatINR } from "@/domain";
+import { transportLabels, type TransportQuote } from "@/lib/rentals";
+import { bookingTrackingLinks, type TrackingSnapshot } from "@/lib/tracking";
+import { rentalText } from "@/lib/rentalText";
 
 interface BookingItem {
   id: string;
@@ -20,12 +23,15 @@ interface BookingItem {
   state: string;
   paymentAck: string;
   version: number;
+  transport?: TransportQuote;
+  tracking?: Partial<Record<"delivery" | "collection", { status: TrackingSnapshot["status"] }>>;
   eligibility: { totalPaise: number; savingPaise: number; savingPct: number };
   history: Array<{ state: string; at: string; note: string }>;
 }
 
 export default function BookingsPage() {
-  const { user, demoLogin } = useFarmWise();
+  const { user, demoLogin, locale } = useFarmWise();
+  const tr = rentalText(locale);
   const [bookings, setBookings] = useState<BookingItem[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -40,7 +46,10 @@ export default function BookingsPage() {
 
   useEffect(() => {
     loadBookings();
-  }, [loadBookings]);
+    if (!user) return;
+    const timer = window.setInterval(() => { if (!document.hidden) void loadBookings(); }, 10_000);
+    return () => window.clearInterval(timer);
+  }, [loadBookings, user]);
 
   const handleAction = async (booking: BookingItem, action: string) => {
     setNotice(null);
@@ -106,7 +115,7 @@ export default function BookingsPage() {
         )}
 
         <div className="space-y-4">
-          {bookings.map((b) => {
+          {bookings.filter((b) => b.ownerId === user?.id || b.renterId === user?.id).map((b) => {
             const isOwner = user?.id === b.ownerId;
             const isRenter = user?.id === b.renterId;
             return (
@@ -122,6 +131,7 @@ export default function BookingsPage() {
                     <p className="text-[13px] text-[#5C728A] mt-1">
                       Dates: <span className="font-mono-figures text-[#062756]">{b.startDate} → {b.endDate}</span> ·
                       Renter: {b.renterName} · Owner: {b.ownerName}
+                      {b.transport && ` · ${transportLabels[b.transport.mode]}`}
                     </p>
                   </div>
                   <div className="text-right font-mono-figures">
@@ -136,6 +146,13 @@ export default function BookingsPage() {
 
                 {/* Actions */}
                 <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[#DCE7E1]">
+                  {bookingTrackingLinks(b.transport?.mode, b.state).map((leg) => (
+                    <Link key={leg} className="rounded-lg bg-[#007A6E] px-3.5 py-2 text-[13px] font-semibold text-white"
+                      href={`/bookings/${encodeURIComponent(b.id)}/track?leg=${leg}`}>
+                      {tr(isOwner ? leg === "delivery" ? "manage" : "manageCollection" : leg === "delivery" ? "tracking" : "trackCollection")}
+                      {b.tracking?.[leg] && ` · ${tr(b.tracking[leg]!.status)}`}
+                    </Link>
+                  ))}
                   {isOwner && b.state === "REQUESTED" && (
                     <>
                       <button
@@ -163,7 +180,7 @@ export default function BookingsPage() {
                       Cancel before handover
                     </button>
                   )}
-                  {b.state === "CONFIRMED" && (
+                  {b.state === "CONFIRMED" && !b.tracking?.delivery && (
                     <button
                       type="button"
                       onClick={() => handleAction(b, "handover")}
@@ -172,7 +189,7 @@ export default function BookingsPage() {
                       Confirm handover
                     </button>
                   )}
-                  {b.state === "ACTIVE" && (
+                  {b.state === "ACTIVE" && (!b.tracking?.collection || b.tracking.collection.status === "handed_over") && (
                     <button
                       type="button"
                       onClick={() => handleAction(b, "return")}

@@ -6,8 +6,16 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { CheckCircle2, AlertTriangle, Plus, LogIn } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { SectionBanner } from "@/components/DashboardWidgets";
+import { TransportFields } from "@/components/TransportFields";
 import { useFarmWise } from "@/components/FarmWiseProvider";
 import { formatINR } from "@/domain";
+import { transportLabels, type TransportPolicy } from "@/lib/rentals";
+import { rentalText } from "@/lib/rentalText";
+
+const initialTransport: TransportPolicy = {
+  modes: ["delivery_collection", "delivery_only", "self_pickup"], maxDeliveryRadiusKm: 10,
+  deliveryBasePaise: 5000, deliveryPerKmPaise: 0, collectionBasePaise: 0, collectionPerKmPaise: 0,
+};
 
 export default function OwnerPage() {
   const { user } = useFarmWise();
@@ -23,7 +31,8 @@ export default function OwnerPage() {
 function OwnerWorkspace() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { user, demoLogin, refreshUser } = useFarmWise();
+  const { user, demoLogin, refreshUser, selectedVillageCode, locale } = useFarmWise();
+  const tr = rentalText(locale);
   const canCreateListings = user?.roles.includes("owner");
   const [requests, setRequests] = useState<any[]>([]);
   const [myAssets, setMyAssets] = useState<any[]>([]);
@@ -35,6 +44,21 @@ function OwnerWorkspace() {
   const [baseRupees, setBaseRupees] = useState("250");
   const [deliveryRupees, setDeliveryRupees] = useState("50");
   const [depositRupees, setDepositRupees] = useState("500");
+  const [villageCode, setVillageCode] = useState(selectedVillageCode);
+  const [villages, setVillages] = useState<{ villageCode: string; nameEn: string }[]>([]);
+  const [smartTransport, setSmartTransport] = useState(true);
+  const [transportPolicy, setTransportPolicy] = useState(initialTransport);
+  const [editing, setEditing] = useState<{ id: string; termsVersion: number; policy: TransportPolicy } | null>(null);
+  const [savingTransport, setSavingTransport] = useState(false);
+  const [location, setLocation] = useState<{ id: string; villageCode: string; version: number } | null>(null);
+  const [savingLocation, setSavingLocation] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/v1/locations", { signal: controller.signal }).then((response) => response.json())
+      .then((body) => { if (!controller.signal.aborted) setVillages(body.villages ?? []); }).catch(() => {});
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -47,6 +71,9 @@ function OwnerWorkspace() {
         if (d.baseRupees) setBaseRupees(d.baseRupees);
         if (d.deliveryRupees) setDeliveryRupees(d.deliveryRupees);
         if (d.depositRupees) setDepositRupees(d.depositRupees);
+        if (d.villageCode) setVillageCode(d.villageCode);
+        if (typeof d.smartTransport === "boolean") setSmartTransport(d.smartTransport);
+        if (d.transportPolicy) setTransportPolicy(d.transportPolicy);
       } catch {
         // ignore
       }
@@ -96,7 +123,7 @@ function OwnerWorkspace() {
     if (typeof window === "undefined") return;
     window.sessionStorage.setItem(
       "fw_pending_listing",
-      JSON.stringify({ title, category, baseRupees, deliveryRupees, depositRupees })
+      JSON.stringify({ title, category, baseRupees, deliveryRupees, depositRupees, villageCode, smartTransport, transportPolicy })
     );
   };
 
@@ -108,6 +135,10 @@ function OwnerWorkspace() {
       router.push(`/login?next=${encodeURIComponent("/owner?intent=sell")}`);
       return;
     }
+    if (smartTransport && !transportPolicy.modes.length) {
+      setNotice("Choose at least one transport option.");
+      return;
+    }
     const res = await fetch("/api/v1/assets", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -115,9 +146,11 @@ function OwnerWorkspace() {
       body: JSON.stringify({
         title,
         category,
-        baseRatePaise: Number(baseRupees) * 100,
-        deliveryPaise: Number(deliveryRupees) * 100,
-        refundableDepositPaise: Number(depositRupees) * 100,
+        villageCode,
+        baseRatePaise: Math.round(Number(baseRupees) * 100),
+        deliveryPaise: Math.round(Number(deliveryRupees) * 100),
+        refundableDepositPaise: Math.round(Number(depositRupees) * 100),
+        transportPolicy: smartTransport ? transportPolicy : undefined,
         allCostsKnown: true,
       }),
     });
@@ -137,6 +170,45 @@ function OwnerWorkspace() {
       if (res.status === 401 || res.status === 403) void refreshUser();
     }
   };
+
+  async function saveTransport(event: React.FormEvent) {
+    event.preventDefault();
+    if (!editing || savingTransport) return;
+    if (!editing.policy.modes.length) { setNotice("Choose at least one transport option."); return; }
+    setSavingTransport(true);
+    try {
+      const response = await fetch(`/api/v1/assets/${encodeURIComponent(editing.id)}/transport`, {
+        method: "PATCH", credentials: "include", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ expectedTermsVersion: editing.termsVersion, transportPolicy: editing.policy }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error?.message ?? "Could not save the transport terms.");
+      setEditing(null);
+      setNotice("Transport terms saved for future quotes.");
+      await loadOwnerData();
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not save the transport terms.");
+    } finally {
+      setSavingTransport(false);
+    }
+  }
+
+  async function saveLocation(event: React.FormEvent) {
+    event.preventDefault();
+    if (!location?.villageCode) return;
+    setSavingLocation(true);
+    try {
+      const response = await fetch(`/api/v1/assets/${encodeURIComponent(location.id)}/location`, {
+        method: "PATCH", credentials: "include", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ villageCode: location.villageCode, expectedTermsVersion: location.version }),
+      });
+      if (!response.ok) throw new Error();
+      setLocation(null);
+      setNotice(tr("locationSaved"));
+      await loadOwnerData();
+    } catch { setNotice(tr("failed")); }
+    finally { setSavingLocation(false); }
+  }
 
   const previewTotal = Number(baseRupees || 0) + Number(deliveryRupees || 0);
   const previewEligible = previewTotal > 0 && previewTotal < 500;
@@ -266,6 +338,7 @@ function OwnerWorkspace() {
                             <p className="font-bold text-[#062756]">{r.assetTitle}</p>
                             <p className="text-[12px] text-[#5C728A]">
                               From {r.renterName} · {r.startDate} → {r.endDate}
+                              {r.transport ? ` · ${transportLabels[r.transport.mode as keyof typeof transportLabels]}` : ""}
                             </p>
                           </div>
                           <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono-figures font-semibold bg-white border border-[#DCE7E1] text-[#062756]">
@@ -333,6 +406,28 @@ function OwnerWorkspace() {
                           {a.moderationState}
                         </span>
                       </div>
+                      {a.transportPolicy && <p className="mt-2 text-[12px] text-[#334E68]">Delivery radius {a.transportPolicy.maxDeliveryRadiusKm} km</p>}
+                      {!a.publicLocation && <p className="mt-2 text-sm text-[#5C728A]">{tr("distanceUnknown")}</p>}
+                      {canCreateListings && (location?.id === a.id ? <form className="mt-2 flex flex-wrap items-end gap-2" onSubmit={saveLocation}>
+                        <label className="grid gap-1 text-sm">{tr("village")}
+                          <select className="min-h-10 rounded-lg border border-[#DCE7E1] bg-white px-2" required value={location!.villageCode}
+                            onChange={(event) => setLocation({ ...location!, villageCode: event.target.value })}>
+                            <option value="">—</option>
+                            {villages.map((village) => <option key={village.villageCode} value={village.villageCode}>{village.nameEn}</option>)}
+                          </select>
+                        </label>
+                        <button className="min-h-10 rounded-lg bg-[#007A6E] px-3 text-white" disabled={savingLocation} type="submit">{tr("save")}</button>
+                        <button className="min-h-10 px-3" disabled={savingLocation} type="button" onClick={() => setLocation(null)}>{tr("close")}</button>
+                      </form> : <button className="mt-2 min-h-10 rounded-lg border border-[#DCE7E1] px-3 text-sm font-semibold text-[#007A6E]" type="button"
+                        onClick={() => setLocation({ id: a.id, version: a.termsVersion, villageCode: a.villageCode ?? "" })}>{tr("locationEditor")}</button>)}
+                      {canCreateListings && (editing?.id === a.id ? (
+                        <form className="mt-3 space-y-2" onSubmit={saveTransport}>
+                          <TransportFields policy={editing!.policy} onChange={(policy) => setEditing({ ...editing!, policy })} />
+                          <button type="submit" disabled={savingTransport} className="min-h-10 rounded-lg bg-[#007A6E] px-3 text-[13px] text-white">Save transport</button>
+                          <button type="button" disabled={savingTransport} onClick={() => setEditing(null)} className="min-h-10 px-3 text-[13px]">Cancel</button>
+                        </form>
+                      ) : <button type="button" className="mt-2 min-h-10 rounded-lg border border-[#DCE7E1] px-3 text-[13px] font-semibold text-[#007A6E]"
+                        onClick={() => setEditing({ id: a.id, termsVersion: a.termsVersion, policy: a.transportPolicy ?? { ...initialTransport, modes: ["delivery_collection"], deliveryBasePaise: a.charges.deliveryPaise, collectionBasePaise: a.charges.returnPaise } })}>Edit transport</button>)}
                       {a.moderationState !== "published" && (
                         <p className="text-[12px] text-[#DC2626] mt-2 flex items-start gap-1.5">
                           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.75} />
@@ -348,6 +443,12 @@ function OwnerWorkspace() {
             {/* Add Listing Form with Savings Preview */}
             {canCreateListings && <form onSubmit={handleCreateAsset} className="lg:col-span-5 dash-card p-5 space-y-4">
               <h2 className="text-[18px] font-bold text-[#062756]">List idle equipment</h2>
+              <label className="grid gap-1 text-[13px] text-[#334E68]">Equipment pickup village
+                <select value={villageCode} onChange={(event) => setVillageCode(event.target.value)} className="h-10 rounded-lg border border-[#DCE7E1] px-2">
+                  {!villages.some((village) => village.villageCode === villageCode) && <option value={villageCode}>Current village</option>}
+                  {villages.map((village) => <option key={village.villageCode} value={village.villageCode}>{village.nameEn}</option>)}
+                </select>
+              </label>
               <div>
                 <label className="block text-[12px] font-semibold text-[#5C728A] mb-1">Equipment title</label>
                 <input
@@ -381,7 +482,7 @@ function OwnerWorkspace() {
                     className="w-full h-10 px-2.5 rounded-lg bg-[#F4F8F6] border border-[#DCE7E1] text-[14px] font-mono-figures text-[#062756]"
                   />
                 </div>
-                <div>
+                {!smartTransport && <div>
                   <label className="block text-[12px] font-medium text-[#5C728A] mb-1">Delivery (₹)</label>
                   <input
                     type="number"
@@ -390,7 +491,7 @@ function OwnerWorkspace() {
                     onChange={(e) => setDeliveryRupees(e.target.value)}
                     className="w-full h-10 px-2.5 rounded-lg bg-[#F4F8F6] border border-[#DCE7E1] text-[14px] font-mono-figures text-[#062756]"
                   />
-                </div>
+                </div>}
                 <div>
                   <label className="block text-[12px] font-medium text-[#5C728A] mb-1">Deposit (₹)</label>
                   <input
@@ -403,7 +504,12 @@ function OwnerWorkspace() {
                 </div>
               </div>
 
-              <div className={`rounded-xl p-3.5 text-[13px] border ${previewEligible ? "bg-[#ECFAD9] border-[#C7EE94]" : "bg-[#FEE2E2] border-[#FECACA]"}`}>
+              <label className="flex min-h-10 items-center gap-2 text-[13px] text-[#334E68]">
+                <input type="checkbox" checked={smartTransport} onChange={(event) => setSmartTransport(event.target.checked)} />
+                Use equipment-specific transport pricing
+              </label>
+              {smartTransport && <TransportFields policy={transportPolicy} onChange={setTransportPolicy} />}
+              {!smartTransport && <div className={`rounded-xl p-3.5 text-[13px] border ${previewEligible ? "bg-[#ECFAD9] border-[#C7EE94]" : "bg-[#FEE2E2] border-[#FECACA]"}`}>
                 <div className="flex items-start gap-2">
                   {previewEligible ? (
                     <CheckCircle2 className="w-4 h-4 text-[#4EA808] shrink-0 mt-0.5" strokeWidth={1.75} />
@@ -421,7 +527,7 @@ function OwnerWorkspace() {
                     </p>
                   </div>
                 </div>
-              </div>
+              </div>}
 
               <button
                 type="submit"

@@ -27,6 +27,8 @@ import {
 import { useFarmWise } from "./FarmWiseProvider";
 import { FarmWisePet } from "./FarmWisePet";
 import type { LocaleCode } from "@/domain";
+import { rentalText } from "@/lib/rentalText";
+import type { DeliveryUpdate } from "@/lib/tracking";
 
 const DEMO_ACCOUNTS: Array<{
   id: "u_meera" | "u_suresh" | "u_kiran" | "u_reviewer" | "u_admin";
@@ -47,6 +49,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, locale, setLocale, demoLogin, logout, t } = useFarmWise();
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [deliveryUpdates, setDeliveryUpdates] = useState<{ userId: string; updates: DeliveryUpdate[] } | null>(null);
+  const updates = deliveryUpdates?.userId === user?.id ? deliveryUpdates?.updates ?? [] : [];
+  const tr = rentalText(locale);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -55,6 +60,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isAdmin = Boolean(user?.roles.includes("admin"));
   const isOwner = Boolean(user?.roles.includes("owner"));
   const isReviewer = Boolean(user?.roles.includes("reviewer") || isAdmin);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    const userId = user.id;
+    const controller = new AbortController();
+    const refresh = () => {
+      if (document.visibilityState !== "visible") return;
+      void fetch("/api/v1/delivery-notifications", { credentials: "include", signal: controller.signal })
+        .then((response) => response.ok ? response.json() : null).then((body) => {
+          if (body && !controller.signal.aborted) setDeliveryUpdates({ userId, updates: body.updates });
+        }).catch(() => {});
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 15_000);
+    return () => { controller.abort(); window.clearInterval(timer); };
+  }, [user?.id]);
 
   const navItems = useMemo(() => {
     const items: Array<{ href: string; label: string; icon: typeof LayoutGrid; badge?: number }> = [
@@ -359,11 +380,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 className="relative h-9 w-9 rounded-lg bg-[#F4F8F6] border border-[#DCE7E1] flex items-center justify-center text-[#062756] hover:bg-[#E6F7EB] hover:text-[#007A6E] transition-colors cursor-pointer"
               >
                 <Bell className="w-4 h-4" strokeWidth={1.75} />
-                <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[#57B809] ring-2 ring-white" />
+                {updates.length > 0 && <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[#57B809] ring-2 ring-white" />}
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-72 rounded-xl bg-white border border-[#DCE7E1] shadow-lg p-3 z-50 space-y-2">
+                <div className="absolute right-0 mt-2 w-72 max-h-[65vh] overflow-y-auto rounded-xl bg-white border border-[#DCE7E1] shadow-lg p-3 z-[1100] space-y-2">
+                  {updates.length > 0 && <p className="text-[12px] font-bold text-[#062756]">{tr("timeline")}</p>}
+                  {updates.slice(0, 5).map((update, index) => <Link key={`${update.bookingId}-${update.leg}-${update.at}-${index}`}
+                    href={update.canOpenTracking ? `/bookings/${update.bookingId}/track?leg=${update.leg}` : "/bookings"} onClick={() => setNotifOpen(false)}
+                    className="block rounded-lg bg-[#F4F8F6] p-2.5 text-xs text-[#334E68] hover:bg-[#E6F7EB]">
+                    <span className="block font-semibold">{update.equipment} · {tr(update.leg)}</span>
+                    {tr(update.status)} · {new Date(update.at).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" })}
+                  </Link>)}
                   <p className="text-[12px] font-bold text-[#062756]">Quick shortcuts</p>
                   <Link
                     href="/bookings"
@@ -526,7 +554,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       {/* Floating Interactive Farm AI Pet */}
-      <FarmWisePet />
+      {pathname !== "/rentals" && !pathname.endsWith("/track") && <FarmWisePet />}
     </div>
   );
 }
