@@ -36,7 +36,7 @@ const labels = {
   "delivery":["Delivery","डिलीवरी","पोहोच"],
   "collection":["Collection","वापसी","परत नेणे"],
   "datesFrom":["Start date","शुरू होने की तारीख","सुरुवातीची तारीख"],
-  "datesUntil":["End date (exclusive)","अंतिम तारीख (शामिल नहीं)","अंतिम तारीख (समाविष्ट नाही)"],
+  "datesUntil":["Return date","वापसी की तारीख","परतीची तारीख"],
   "checkPrice":["Check price and availability","कीमत और उपलब्धता देखें","किंमत आणि उपलब्धता तपासा"],
   "noResults":["No matching equipment nearby.","पास में कोई उपयुक्त उपकरण नहीं मिला।","जवळ जुळणारे अवजार सापडले नाही."],
   "noTransport":["Save a farm pin to price transport.","परिवहन की कीमत के लिए खेत का पिन सहेजें।","वाहतुकीचा दर पाहण्यासाठी शेताचा पिन जतन करा."],
@@ -101,7 +101,23 @@ const labels = {
   "heavy_carrier":["Heavy equipment carrier","भारी उपकरण वाहक","जड अवजार वाहक"],
   "owner_arranged":["Owner arranged","मालिक तय करेंगे","मालक ठरवतील"],
   "splitRate":["Owner-set fees","मालिक की तय दरें","मालकाने ठरवलेले दर"],
-  "unconfirmed":["Tracking opens after booking confirmation.","बुकिंग की पुष्टि के बाद ट्रैकिंग शुरू होगी।","बुकिंग निश्चित झाल्यावर मागोवा उपलब्ध होईल."]} as const;
+  "unconfirmed":["Tracking opens after booking confirmation.","बुकिंग की पुष्टि के बाद ट्रैकिंग शुरू होगी।","बुकिंग निश्चित झाल्यावर मागोवा उपलब्ध होईल."],
+  "transportQuestion":["How should equipment reach you?","उपकरण आपके खेत तक कैसे आए?","अवजार शेतापर्यंत कसे पोहोचावे?"],
+  "quickToday":["Today · 1 day","आज · 1 दिन","आज · 1 दिवस"],
+  "quickTomorrow":["Tomorrow · 1 day","कल · 1 दिन","उद्या · 1 दिवस"],
+  "quickTwoDays":["2 days","2 दिन","2 दिवस"],
+  "quickThreeDays":["3 days","3 दिन","3 दिवस"],
+  "dayUnit":["day","दिन","दिवस"],
+  "daysUnit":["days","दिन","दिवस"],
+  "depositReturned":["Returned back to you when equipment returns safely","उपकरण सुरक्षित लौटने पर यह राशि वापस मिलेगी","अवजार सुरक्षित परत केल्यावर ही रक्कम परत मिळेल"],
+  "legendFarm":["Your farm","आपका खेत","तुमचे शेत"],
+  "legendEquip":["Equipment pickup area","उपकरण का इलाका","अवजाराचा परिसर"],
+  "legendVehicle":["Delivery vehicle","डिलीवरी वाहन","पोहोच वाहन"],
+  "stepConfirm":["Confirmed","पुष्टि हुई","निश्चित"],
+  "stepPrepare":["Prepared","तैयार","तयार"],
+  "stepWay":["On the way","रास्ते में","वाटेत"],
+  "stepArrive":["At farm","खेत पर","शेतात"],
+  "stepHandover":["Handover","सुपुर्दगी","सुपूर्दगी"]} as const;
 
 export type RentalLabel = keyof typeof labels;
 export function rentalText(locale: string | null | undefined) {

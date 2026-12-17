@@ -219,42 +219,60 @@ function RentalsContent() {
 
   return (
     <AppShell>
-      <div className="space-y-6 fw-enter">
+      <div className="space-y-6 pb-16 fw-enter">
         <SectionBanner
           eyebrow="Step 4 · Verified community rentals"
           title="Rent equipment for less than local rates"
-          subtitle="Every listing is checked against at least three independent local quotes. Farmers pay owners directly."
+          subtitle="Compare nearby tractors, pumps, and pipes with upfront delivery charges. Farmers pay owners directly."
           art="rentals"
         >
         </SectionBanner>
 
         <ActiveFarmBar />
 
-        <section className="dash-card space-y-3 p-4" aria-label={tr("nearby")}>
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <label className="grid gap-1 text-[13px] text-[#334E68]">{tr("any")}
-              <select value={searchMode} onChange={(e) => { setSearchMode(e.target.value); setMapRoute(null); }} className="h-11 rounded-lg border border-[#CBD5E1] px-3">
-                <option value="">{tr("any")}</option>
-                {(Object.keys(transportLabels) as TransportMode[]).map((value) => <option key={value} value={value}>{tr(value)}</option>)}
-              </select>
-            </label>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")} className="min-h-11 rounded-lg border border-[#CBD5E1] px-4 text-[13px] aria-pressed:bg-[#062756] aria-pressed:text-white">{tr("list")}</button>
-              <button type="button" aria-pressed={view === "map"} onClick={() => setView("map")} className="min-h-11 rounded-lg border border-[#CBD5E1] px-4 text-[13px] aria-pressed:bg-[#062756] aria-pressed:text-white">{tr("map")}</button>
+        <section className="dash-card space-y-4 p-4 sm:p-5" aria-label={tr("nearby")}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-2">
+              <p className="text-[13px] font-semibold text-[#062756]">{tr("transportQuestion")}</p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  aria-pressed={searchMode === ""}
+                  onClick={() => { setSearchMode(""); setMapRoute(null); }}
+                  className="min-h-10 rounded-full border border-[#DCE7E1] bg-white px-3.5 text-[13px] font-semibold text-[#334E68] transition-colors aria-pressed:border-[#007A6E] aria-pressed:bg-[#E0F2EF] aria-pressed:text-[#007A6E] cursor-pointer"
+                >
+                  {tr("any")}
+                </button>
+                {(Object.keys(transportLabels) as TransportMode[]).map((value) => (
+                  <button
+                    type="button"
+                    key={value}
+                    aria-pressed={searchMode === value}
+                    onClick={() => { setSearchMode(value); setMapRoute(null); }}
+                    className="min-h-10 rounded-full border border-[#DCE7E1] bg-white px-3.5 text-[13px] font-semibold text-[#334E68] transition-colors aria-pressed:border-[#007A6E] aria-pressed:bg-[#E0F2EF] aria-pressed:text-[#007A6E] cursor-pointer"
+                  >
+                    {tr(value)}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2 rounded-xl bg-[#F4F8F6] p-1 border border-[#DCE7E1]">
+              <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")} className="min-h-10 rounded-lg px-4 text-[13px] font-semibold text-[#334E68] aria-pressed:bg-[#062756] aria-pressed:text-white cursor-pointer">{tr("list")}</button>
+              <button type="button" aria-pressed={view === "map"} onClick={() => setView("map")} className="min-h-10 rounded-lg px-4 text-[13px] font-semibold text-[#334E68] aria-pressed:bg-[#062756] aria-pressed:text-white cursor-pointer">{tr("map")}</button>
             </div>
           </div>
           {!origin && !loading && (
-            <div className="flex flex-wrap items-center gap-3 rounded-lg bg-[#EAF4EC] p-3">
-              <p className="text-[14px] text-[#334E68]">{tr("pinHelp")}</p>
-              <Link href={user ? "/farm?editLocation=1&returnTo=rentals" : "/login?next=%2Ffarm%3FeditLocation%3D1%26returnTo%3Drentals"} className="rounded-lg bg-[#007A6E] px-4 py-2.5 text-[14px] font-semibold text-white">{tr("setFarm")}</Link>
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#ECFAD9] border border-[#C7EE94] p-4">
+              <p className="text-[14px] font-medium text-[#062756]">{tr("pinHelp")}</p>
+              <Link href={user ? "/farm?editLocation=1&returnTo=rentals" : "/login?next=%2Ffarm%3FeditLocation%3D1%26returnTo%3Drentals"} className="inline-flex min-h-11 items-center rounded-lg bg-[#007A6E] hover:bg-[#006157] px-4 py-2.5 text-[14px] font-semibold text-white">{tr("setFarm")}</Link>
             </div>
           )}
-          {origin && <p className="text-[13px] text-[#5C728A]">{tr("results")} · {radiusKm} km · {assets.length}</p>}
+          {origin && <p className="text-[13px] font-medium text-[#334E68]">{tr("results")} · <span className="font-mono-figures font-semibold text-[#062756]">{radiusKm} km</span> · {assets.length}</p>}
           {!loading && origin && assets.length < 3 && Number(radiusKm) < 50 && (
-            <div className="flex flex-wrap items-center gap-2 text-[13px]">
-              <span>{tr("expand")}</span>
+            <div className="flex flex-wrap items-center gap-2.5 rounded-xl bg-[#F4F8F6] border border-[#DCE7E1] px-3.5 py-2.5 text-[13px]">
+              <span className="font-medium text-[#334E68]">{tr("expand")}:</span>
               {[15, 25, 50].filter((radius) => radius > Number(radiusKm)).map((radius) => (
-                <button type="button" key={radius} onClick={() => setRadiusKm(String(radius))} className="min-h-10 rounded-lg border border-[#DCE7E1] px-3 font-semibold text-[#007A6E]">{radius} km</button>
+                <button type="button" key={radius} onClick={() => setRadiusKm(String(radius))} className="min-h-10 rounded-lg border border-[#007A6E]/30 bg-white hover:bg-[#E0F2EF] px-3.5 font-semibold text-[#007A6E] cursor-pointer">{radius} km</button>
               ))}
             </div>
           )}
@@ -269,21 +287,39 @@ function RentalsContent() {
               onSelect={(id) => { setMapSelection(id); setMapRoute(null); }}
               path={mapRoute?.assetId === mapAsset?.id ? mapRoute?.road?.path : null}
               label={tr("nearby")} farmLabel={tr("farmPin")} recenterLabel={tr("center")} failureLabel={tr("mapUnavailable")} />
-            <p className="text-[12px] text-[#5C728A]">{tr("mapHelp")}</p>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#5C728A]">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="inline-flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-[#007A6E] inline-block border border-white shadow-xs" /> {tr("legendFarm")}</span>
+                <span className="inline-flex items-center gap-1.5"><span className="w-4 h-4 rounded-full bg-[#062756] text-white text-[9px] font-bold inline-flex items-center justify-center">T</span> {tr("legendEquip")}</span>
+              </div>
+              <span>{tr("mapHelp")}</span>
+            </div>
             {mapAsset && (
-              <article className="space-y-2 rounded-xl border border-[#DCE7E1] bg-[#F4F8F6] p-4">
-                <h2 className="font-bold text-[#062756]">{mapAsset.title}</h2>
-                <p className="text-[13px]">{distanceLabel(mapAsset)}{mapAsset.deliveryEtaMinutes != null ? ` · ${mapAsset.deliveryEtaMinutes} ${tr("minutes")}` : ""}</p>
-                <p className="text-[13px]">{mapAsset.transportModes.map((option) => tr(option)).join(" · ") || tr("noTransport")} · {formatINR(mapAsset.eligibility.totalPaise)} / day</p>
+              <article className="space-y-2 rounded-xl border border-[#C7EE94] bg-[#ECFAD9]/50 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-[17px] font-bold text-[#062756]">{mapAsset.title}</h2>
+                  <span className="font-mono text-[12px] font-semibold bg-white text-[#007A6E] px-2.5 py-0.5 rounded-full border border-[#DCE7E1]">{distanceLabel(mapAsset)}</span>
+                </div>
+                <p className="text-[13px] text-[#334E68]">{mapAsset.deliveryEtaMinutes != null ? `${mapAsset.deliveryEtaMinutes} ${tr("minutes")} · ` : ""}{mapAsset.transportModes.map((option) => tr(option)).join(" · ") || tr("noTransport")}</p>
+                <p className="text-[16px] font-bold text-[#062756]">{formatINR(mapAsset.eligibility.totalPaise)} <span className="text-[13px] font-normal text-[#5C728A]">/ {tr("oneDay").toLowerCase()}</span></p>
                 {mapRoute?.assetId === mapAsset.id && !mapRoute.road && <p className="text-[13px] text-[#5C728A]">{tr("routeNone")}</p>}
-                <button type="button" onClick={() => selectAsset(mapAsset)} className="min-h-11 rounded-lg bg-[#007A6E] px-4 text-[14px] font-semibold text-white">{tr("details")}</button>
+                <button type="button" onClick={() => selectAsset(mapAsset)} className="min-h-11 rounded-lg bg-[#007A6E] hover:bg-[#006157] px-5 text-[14px] font-semibold text-white cursor-pointer">{tr("details")}</button>
               </article>
             )}
-            <ul className="divide-y divide-[#DCE7E1]">
-              {assets.map((asset) => <li key={asset.id} className="flex flex-wrap justify-between gap-2 py-2 text-[13px]">
-                <button type="button" aria-pressed={mapSelection === asset.id} className="font-semibold text-[#007A6E] hover:underline" onClick={() => { setMapSelection(asset.id); setMapRoute(null); }}>{asset.title}</button>
-                <span>{distanceLabel(asset)} · {formatINR(asset.eligibility.totalPaise)}</span>
-              </li>)}
+            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+              {assets.map((asset) => (
+                <li key={asset.id}>
+                  <button
+                    type="button"
+                    aria-pressed={mapSelection === asset.id}
+                    onClick={() => { setMapSelection(asset.id); setMapRoute(null); }}
+                    className="w-full text-left flex items-center justify-between gap-2 rounded-xl border border-[#DCE7E1] bg-white px-3.5 py-2.5 text-[13px] aria-pressed:border-[#007A6E] aria-pressed:bg-[#E0F2EF]/60 hover:bg-[#F4F8F6] cursor-pointer"
+                  >
+                    <span className="font-semibold text-[#062756] truncate">{asset.title}</span>
+                    <span className="shrink-0 font-mono-figures text-[#007A6E] font-semibold">{distanceLabel(asset)} · {formatINR(asset.eligibility.totalPaise)}</span>
+                  </button>
+                </li>
+              ))}
             </ul>
           </section>
         )}
@@ -386,6 +422,34 @@ function RentalsContent() {
                   </div>
                 )}
 
+                <div className="space-y-2">
+                  <p className="text-[12px] font-semibold text-[#062756]">Quick date &amp; duration presets</p>
+                  <div className="flex flex-wrap gap-2">
+                    {[
+                      { label: tr("quickToday"), s: 0, e: 1 },
+                      { label: tr("quickTomorrow"), s: 1, e: 2 },
+                      { label: tr("quickTwoDays"), s: 1, e: 3 },
+                      { label: tr("quickThreeDays"), s: 1, e: 4 },
+                    ].map((preset) => {
+                      const ps = rentalLocalDate(preset.s);
+                      const pe = rentalLocalDate(preset.e);
+                      const active = startDate === ps && endDate === pe;
+                      return (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          disabled={submitting}
+                          aria-pressed={active}
+                          onClick={() => { setStartDate(ps); setEndDate(pe); }}
+                          className="min-h-9 rounded-full border border-[#DCE7E1] bg-[#F4F8F6] px-3 text-[12px] font-semibold text-[#334E68] aria-pressed:border-[#007A6E] aria-pressed:bg-[#E0F2EF] aria-pressed:text-[#007A6E] cursor-pointer"
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[12px] font-semibold text-[#5C728A] mb-1">{tr("datesFrom")}</label>
@@ -395,7 +459,7 @@ function RentalsContent() {
                       required
                       value={startDate}
                       onChange={(e) => setStartDate(e.target.value)}
-                      className="w-full h-10 px-3 rounded-lg bg-[#F4F8F6] border border-[#DCE7E1] text-[14px] text-[#062756]"
+                      className="w-full h-11 px-3 rounded-lg bg-[#F4F8F6] border border-[#DCE7E1] text-[14px] text-[#062756]"
                     />
                   </div>
                   <div>
@@ -406,13 +470,13 @@ function RentalsContent() {
                       required
                       value={endDate}
                       onChange={(e) => setEndDate(e.target.value)}
-                      className="w-full h-10 px-3 rounded-lg bg-[#F4F8F6] border border-[#DCE7E1] text-[14px] text-[#062756]"
+                      className="w-full h-11 px-3 rounded-lg bg-[#F4F8F6] border border-[#DCE7E1] text-[14px] text-[#062756]"
                     />
                   </div>
                 </div>
 
-                <label className="grid gap-1 text-[13px] font-semibold text-[#334E68]">Transport for this rental
-                  <select disabled={submitting} value={mode} onChange={(event) => setMode(event.target.value as TransportMode)} className="h-10 rounded-lg border border-[#DCE7E1] px-3 text-[#062756]">
+                <label className="grid gap-1.5 text-[13px] font-semibold text-[#062756]">{tr("transportQuestion")}
+                  <select disabled={submitting} value={mode} onChange={(event) => setMode(event.target.value as TransportMode)} className="h-11 rounded-lg border border-[#DCE7E1] bg-white px-3 text-[#062756]">
                     {(selectedAsset.transportModes.length ? selectedAsset.transportModes : ["delivery_collection"] as const).map((option) => (
                       <option key={option} value={option}>{tr(option)}</option>
                     ))}
@@ -425,18 +489,23 @@ function RentalsContent() {
                       <p className="font-semibold text-[#062756]">{tr(quote.transport.mode)}{(quote.distanceKm != null || quote.roadDistanceKm != null) ? ` · ${distanceLabel(quote)}` : ""}</p>
                       {quote.transport.deliveryEtaMinutes != null && <p className="text-[#5C728A]">{tr("delivery")} · {quote.transport.deliveryEtaMinutes} {tr("minutes")}</p>}
                       {quote.transport.collectionEtaMinutes != null && <p className="text-[#5C728A]">{tr("collection")} · {quote.transport.collectionEtaMinutes} {tr("minutes")}</p>}
-                      {quote.transport.details?.equipmentWeightKg != null && <p className="text-[#5C728A]">{tr("weight")} · {quote.transport.details.equipmentWeightKg}</p>}
+                      {quote.transport.details?.equipmentWeightKg != null && <p className="text-[#5C728A]">{tr("weight")} · {quote.transport.details.equipmentWeightKg} kg</p>}
                       {quote.transport.details?.equipmentSize && <p className="text-[#5C728A]">{tr("size")} · {quote.transport.details.equipmentSize}</p>}
                       {quote.transport.details?.equipmentQuantity != null && <p className="text-[#5C728A]">{tr("quantity")} · {quote.transport.details.equipmentQuantity}</p>}
                       {quote.transport.details?.vehicle && <p className="text-[#5C728A]">{tr("vehicleType")} · {tr(quote.transport.details.vehicle)}</p>}
                       {[
-                        [`${tr("hire")} × ${quote.charges.chargeableUnits}`, quote.charges.baseRatePaise * quote.charges.chargeableUnits],
+                        [`${tr("hire")} (${quote.charges.chargeableUnits} ${quote.charges.chargeableUnits === 1 ? tr("dayUnit") : tr("daysUnit")})`, quote.charges.baseRatePaise * quote.charges.chargeableUnits],
                         [tr("delivery"), quote.charges.deliveryPaise], [tr("collection"), quote.charges.returnPaise],
-                        ["Fuel", quote.charges.fuelPaise], ["Operator", quote.charges.operatorPaise],
-                        ["Mandatory fees", quote.charges.mandatoryFeesPaise], ["Taxes", quote.charges.applicableTaxesPaise],
-                        ["Rental total", quote.eligibility.totalPaise], [tr("deposit"), quote.eligibility.refundableDepositPaise],
-                      ].map(([label, amount]) => <div key={label} className="flex justify-between gap-2"><span>{label}</span><span>{formatINR(Number(amount))}</span></div>)}
-                      <div className="flex justify-between gap-2 border-t border-[#DCE7E1] pt-2 font-bold text-[#062756]"><span>{tr("payable")}</span><span>{formatINR(quote.eligibility.cashDuePaise)}</span></div>
+                        ...(quote.charges.fuelPaise > 0 ? [["Fuel", quote.charges.fuelPaise]] : []),
+                        ...(quote.charges.operatorPaise > 0 ? [["Operator", quote.charges.operatorPaise]] : []),
+                        ...(quote.charges.mandatoryFeesPaise + quote.charges.applicableTaxesPaise > 0 ? [[tr("additional"), quote.charges.mandatoryFeesPaise + quote.charges.applicableTaxesPaise]] : []),
+                        ["Rental total", quote.eligibility.totalPaise],
+                        [tr("deposit"), quote.eligibility.refundableDepositPaise],
+                      ].map(([label, amount]) => <div key={String(label)} className="flex justify-between gap-2"><span>{label}</span><span className="font-mono-figures">{formatINR(Number(amount))}</span></div>)}
+                      {quote.eligibility.refundableDepositPaise > 0 && (
+                        <p className="text-[11px] text-[#007A6E]">{tr("depositReturned")}</p>
+                      )}
+                      <div className="flex justify-between gap-2 border-t border-[#DCE7E1] pt-2 text-[15px] font-bold text-[#062756]"><span>{tr("payable")}</span><span className="font-mono-figures">{formatINR(quote.eligibility.cashDuePaise)}</span></div>
                     </div>
                     <label className="flex items-start gap-2.5 text-[13px] text-[#334E68]">
                       <input type="checkbox" required checked={consentChecked} onChange={(e) => setConsentChecked(e.target.checked)} className="mt-1 size-4 accent-[#007A6E]" />

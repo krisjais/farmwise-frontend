@@ -70,7 +70,7 @@ export default function BookingsPage() {
 
   return (
     <AppShell>
-      <div className="space-y-6 fw-enter">
+      <div className="space-y-6 pb-16 fw-enter">
         <SectionBanner
           eyebrow="Rental requests & reservations"
           title="Bookings"
@@ -138,8 +138,8 @@ export default function BookingsPage() {
                     <p className="text-[20px] font-bold text-[#062756]">
                       {formatINR(b.eligibility?.totalPaise ?? 0)}
                     </p>
-                    <p className="text-[12px] font-semibold text-[#4EA808]">
-                      Saved {formatINR(b.eligibility?.savingPaise ?? 0)} ({b.eligibility?.savingPct ?? 0}%)
+                    <p className="text-[12px] text-[#5C728A]">
+                      {tr("hire")} + {tr("delivery").toLowerCase()}
                     </p>
                   </div>
                 </div>
@@ -147,7 +147,7 @@ export default function BookingsPage() {
                 {/* Actions */}
                 <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[#DCE7E1]">
                   {bookingTrackingLinks(b.transport?.mode, b.state).map((leg) => (
-                    <Link key={leg} className="rounded-lg bg-[#007A6E] px-3.5 py-2 text-[13px] font-semibold text-white"
+                    <Link key={leg} className="inline-flex min-h-10 items-center rounded-lg bg-[#007A6E] hover:bg-[#006157] px-4 py-2 text-[13px] font-semibold text-white"
                       href={`/bookings/${encodeURIComponent(b.id)}/track?leg=${leg}`}>
                       {tr(isOwner ? leg === "delivery" ? "manage" : "manageCollection" : leg === "delivery" ? "tracking" : "trackCollection")}
                       {b.tracking?.[leg] && ` · ${tr(b.tracking[leg]!.status)}`}
