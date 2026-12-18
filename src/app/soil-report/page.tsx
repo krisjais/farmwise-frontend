@@ -400,7 +400,7 @@ function SoilReportContent() {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-              <label className="h-10 px-4 rounded-xl bg-[#007A6E] hover:bg-[#006157] text-white text-[13px] font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors">
+              <label data-guidance-id="soil_upload_btn" className="h-10 px-4 rounded-xl bg-[#007A6E] hover:bg-[#006157] text-white text-[13px] font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors">
                 <FileUp className="w-4 h-4" />
                 <span>{uploading ? "Extracting..." : "Upload Report"}</span>
                 <input

@@ -49,19 +49,69 @@ export function MaharashtraMap({
   const layersRef = useRef<L.Layer[]>([]);
   const pinMarkerRef = useRef<L.Marker | null>(null);
   const onSelectRef = useRef(onSelectCoords);
+  const [mapError, setMapError] = React.useState<string | null>(null);
   onSelectRef.current = onSelectCoords;
+
+  const applyTileLayers = React.useCallback((map: L.Map, leaflet: typeof L, currentLayer: "satellite" | "street") => {
+    layersRef.current.forEach((l) => map.removeLayer(l));
+    layersRef.current = [];
+
+    if (currentLayer === "satellite") {
+      let switchedFallback = false;
+      const imagery = leaflet.tileLayer(
+        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+        { maxZoom: 18, attribution: "Imagery © Esri" }
+      );
+      imagery.on("tileerror", () => {
+        if (switchedFallback || !mapRef.current) return;
+        switchedFallback = true;
+        const osmFallback = leaflet.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          maxZoom: 18,
+          attribution: "© OpenStreetMap",
+        });
+        osmFallback.addTo(map);
+        layersRef.current.push(osmFallback);
+      });
+      const roads = leaflet.tileLayer(
+        "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}",
+        { maxZoom: 18, opacity: 0.85 }
+      );
+      const places = leaflet.tileLayer(
+        "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
+        { maxZoom: 18 }
+      );
+      imagery.addTo(map);
+      roads.addTo(map);
+      places.addTo(map);
+      layersRef.current.push(imagery, roads, places);
+    } else {
+      const street = leaflet.tileLayer(
+        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+        { maxZoom: 18, attribution: "Tiles © Esri" }
+      );
+      street.addTo(map);
+      layersRef.current.push(street);
+    }
+  }, []);
 
   // Initialize Leaflet map once on mount
   useEffect(() => {
     let cancelled = false;
+    let resizeObserver: ResizeObserver | null = null;
 
     async function init() {
-      if (!containerRef.current || mapRef.current) return;
-      const leaflet = (await import("leaflet")).default;
+      const el = containerRef.current;
+      if (!el || mapRef.current) return;
+      const mod = await import("leaflet");
+      const leaflet = (mod as unknown as { default?: typeof L }).default ?? (mod as unknown as typeof L);
       if (cancelled || !containerRef.current) return;
+      // Clear any leftover Leaflet ID if Strict Mode remounted cleanly
+      if ("_leaflet_id" in el) {
+        delete (el as unknown as { _leaflet_id?: number })._leaflet_id;
+      }
       leafletRef.current = leaflet;
 
-      const map = leaflet.map(containerRef.current, {
+      const map = leaflet.map(el, {
         center: scope === "maharashtra" ? [19.35, 76.75] : [lat, lon],
         zoom: scope === "maharashtra" ? 6 : 13,
         minZoom: 5,
@@ -94,76 +144,51 @@ export function MaharashtraMap({
       });
 
       mapRef.current = map;
-      // Trigger layer & marker setup
-      syncLayersAndMarker();
+      applyTileLayers(map, leaflet, layer);
+
+      const icon = leaflet.divIcon({
+        className: "fw-leaflet-pin",
+        html: `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);">
+          <span style="background:#57B809;color:#fff;font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px;white-space:nowrap;border:1.5px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.35);margin-bottom:4px;">Your point · ${pinLabel}</span>
+          <div style="width:20px;height:20px;border-radius:9999px;background:#57B809;border:2.5px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;">
+            <div style="width:6px;height:6px;border-radius:9999px;background:#fff;"></div>
+          </div>
+        </div>`,
+        iconSize: [0, 0],
+        iconAnchor: [0, 0],
+      });
+      const marker = leaflet.marker([lat, lon], { icon, draggable: true }).addTo(map);
+      marker.on("dragend", () => {
+        const pos = marker.getLatLng();
+        onSelectRef.current(
+          Number(Math.min(22.1, Math.max(15.6, pos.lat)).toFixed(4)),
+          Number(Math.min(80.9, Math.max(72.6, pos.lng)).toFixed(4))
+        );
+      });
+      pinMarkerRef.current = marker;
+
+      setTimeout(() => mapRef.current?.invalidateSize(), 60);
+      if (typeof ResizeObserver !== "undefined") {
+        resizeObserver = new ResizeObserver(() => mapRef.current?.invalidateSize());
+        resizeObserver.observe(el);
+      }
+      setMapError(null);
     }
 
-    function syncLayersAndMarker() {
-      const map = mapRef.current;
-      const leaflet = leafletRef.current;
-      if (!map || !leaflet) return;
-
-      layersRef.current.forEach((l) => map.removeLayer(l));
-      layersRef.current = [];
-
-      if (layer === "satellite") {
-        const imagery = leaflet.tileLayer(
-          "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-          { maxZoom: 18, attribution: "Imagery © Esri" }
-        );
-        const roads = leaflet.tileLayer(
-          "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}",
-          { maxZoom: 18, opacity: 0.85 }
-        );
-        const places = leaflet.tileLayer(
-          "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
-          { maxZoom: 18 }
-        );
-        imagery.addTo(map);
-        roads.addTo(map);
-        places.addTo(map);
-        layersRef.current.push(imagery, roads, places);
-      } else {
-        const osm = leaflet.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-          maxZoom: 18,
-          attribution: "© OpenStreetMap",
-        });
-        osm.addTo(map);
-        layersRef.current.push(osm);
+    void init().catch((err) => {
+      if (!cancelled) {
+        setMapError(err instanceof Error ? err.message : "Map could not be initialized.");
       }
-
-      if (!pinMarkerRef.current) {
-        const icon = leaflet.divIcon({
-          className: "fw-leaflet-pin",
-          html: `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);">
-            <span style="background:#57B809;color:#fff;font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px;white-space:nowrap;border:1.5px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.35);margin-bottom:4px;">${pinLabel}</span>
-            <div style="width:20px;height:20px;border-radius:9999px;background:#57B809;border:2.5px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;">
-              <div style="width:6px;height:6px;border-radius:9999px;background:#fff;"></div>
-            </div>
-          </div>`,
-          iconSize: [0, 0],
-          iconAnchor: [0, 0],
-        });
-        const marker = leaflet.marker([lat, lon], { icon, draggable: true }).addTo(map);
-        marker.on("dragend", () => {
-          const pos = marker.getLatLng();
-          onSelectRef.current(
-            Number(Math.min(22.1, Math.max(15.6, pos.lat)).toFixed(4)),
-            Number(Math.min(80.9, Math.max(72.6, pos.lng)).toFixed(4))
-          );
-        });
-        pinMarkerRef.current = marker;
-      }
-    }
-
-    init();
+    });
 
     return () => {
       cancelled = true;
+      resizeObserver?.disconnect();
       if (mapRef.current) {
         mapRef.current.remove();
         mapRef.current = null;
         pinMarkerRef.current = null;
+        layersRef.current = [];
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -174,36 +199,8 @@ export function MaharashtraMap({
     const map = mapRef.current;
     const leaflet = leafletRef.current;
     if (!map || !leaflet) return;
-
-    layersRef.current.forEach((l) => map.removeLayer(l));
-    layersRef.current = [];
-
-    if (layer === "satellite") {
-      const imagery = leaflet.tileLayer(
-        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-        { maxZoom: 18, attribution: "Imagery © Esri" }
-      );
-      const roads = leaflet.tileLayer(
-        "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}",
-        { maxZoom: 18, opacity: 0.85 }
-      );
-      const places = leaflet.tileLayer(
-        "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
-        { maxZoom: 18 }
-      );
-      imagery.addTo(map);
-      roads.addTo(map);
-      places.addTo(map);
-      layersRef.current.push(imagery, roads, places);
-    } else {
-      const osm = leaflet.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 18,
-        attribution: "© OpenStreetMap",
-      });
-      osm.addTo(map);
-      layersRef.current.push(osm);
-    }
-  }, [layer]);
+    applyTileLayers(map, leaflet, layer);
+  }, [layer, applyTileLayers]);
 
   // Update pin position & label when coordinates or village change
   useEffect(() => {
@@ -247,11 +244,20 @@ export function MaharashtraMap({
 
   return (
     <div
-      className={`relative rounded-xl overflow-hidden border border-[#DCE7E1] bg-[#0B2239] ${
+      className={`relative rounded-xl overflow-hidden border border-[#DCE7E1] bg-[#E8F2EC] ${
         fullscreen ? "flex-1 min-h-[320px]" : "h-64"
       }`}
     >
-      <div ref={containerRef} className="w-full h-full z-10" />
+      <div
+        ref={containerRef}
+        style={{ width: "100%", height: fullscreen ? "100%" : "256px", minHeight: "256px" }}
+        className="relative z-10"
+      />
+      {mapError && (
+        <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#F4F8F6]/90 p-4 text-center text-[12px] text-[#334E68]">
+          Map tiles offline: use District / Taluka / Village dropdowns below or arrow nudges.
+        </div>
+      )}
       <div className="pointer-events-none absolute bottom-2 left-2 z-[400] px-2 py-0.5 rounded bg-[#062756]/85 text-white text-[10px] font-mono-figures">
         {lat.toFixed(4)}° N, {lon.toFixed(4)}° E
       </div>

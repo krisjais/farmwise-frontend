@@ -23,6 +23,8 @@ import {
   X,
   Settings,
   UserPlus,
+  FlaskConical,
+  ShoppingBag,
 } from "lucide-react";
 import { useFarmWise } from "./FarmWiseProvider";
 import { FarmWisePet } from "./FarmWisePet";
@@ -81,9 +83,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     const items: Array<{ href: string; label: string; icon: typeof LayoutGrid; badge?: number }> = [
       { href: "/dashboard", label: locale === "en-IN" ? "Dashboard" : t.navHome, icon: LayoutGrid },
       { href: "/farm", label: t.navFarm, icon: Sprout },
+      { href: "/soil-centres", label: locale === "hi-IN" ? "मिट्टी प्रयोगशाला" : locale === "mr-IN" ? "माती तपासणी केंद्रे" : "Soil Testing Labs", icon: FlaskConical },
       { href: "/compare", label: t.navCompare, icon: Scale },
       { href: "/budget", label: t.navBudget, icon: Calculator },
       { href: "/rentals", label: t.navRentals, icon: Tractor, badge: 3 },
+      { href: "/marketplace", label: locale === "hi-IN" ? "खरीदें और बेचें" : locale === "mr-IN" ? "खरेदी व विक्री" : "Buy & Sell", icon: ShoppingBag },
       { href: "/bookings", label: t.navBookings, icon: CalendarCheck },
     ];
     if (isOwner) items.push({ href: "/owner", label: t.navOwner, icon: Wrench });

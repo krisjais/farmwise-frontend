@@ -35,20 +35,41 @@ export function RentalMap({ origin, radiusKm, assets = [], selectedId, vehicle, 
   const select = useRef(onSelect);
   const [ready, setReady] = useState(0);
   const [mapError, setMapError] = useState(false);
+  const [layer, setLayer] = useState<"street" | "satellite">("street");
+  const tileLayerRef = useRef<Leaflet.TileLayer | null>(null);
   useEffect(() => { select.current = onSelect; }, [onSelect]);
   const [lon, lat] = origin;
 
   useEffect(() => {
     let disposed = false;
     async function draw() {
-      const leaflet = (await import("leaflet")).default;
+      const el = container.current;
+      if (!el) return;
+      const mod = await import("leaflet");
+      const leaflet = (mod as unknown as { default?: typeof Leaflet }).default ?? (mod as unknown as typeof Leaflet);
       if (disposed || !container.current) return;
+      if ("_leaflet_id" in el) {
+        delete (el as unknown as { _leaflet_id?: number })._leaflet_id;
+      }
       library.current = leaflet;
-      const view = leaflet.map(container.current, { scrollWheelZoom: false }).setView([lat, lon], 13);
+      const view = leaflet.map(el, { scrollWheelZoom: false }).setView([lat, lon], 13);
       map.current = view;
-      leaflet.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution: "© OpenStreetMap contributors", maxZoom: 19,
+      const url =
+        layer === "satellite"
+          ? "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+          : "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}";
+      const tiles = leaflet.tileLayer(url, {
+        attribution: "Tiles © Esri ArcGIS", maxZoom: 18,
       }).addTo(view);
+      let switchedFallback = false;
+      tiles.on("tileerror", () => {
+        if (switchedFallback || disposed || !map.current) return;
+        switchedFallback = true;
+        leaflet.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          attribution: "© OpenStreetMap", maxZoom: 18,
+        }).addTo(view);
+      });
+      tileLayerRef.current = tiles;
       layers.current = leaflet.layerGroup().addTo(view);
       if (radiusKm) {
         const ring = leaflet.circle([lat, lon], { radius: radiusKm * 1000, color: "#007A6E", fillOpacity: 0.08 }).addTo(view);
@@ -58,11 +79,24 @@ export function RentalMap({ origin, radiusKm, assets = [], selectedId, vehicle, 
       name.textContent = farmLabel;
       leaflet.circleMarker([lat, lon], { radius: 8, color: "#fff", fillColor: "#007A6E", fillOpacity: 1 })
         .addTo(view).bindTooltip(name);
+      setTimeout(() => map.current?.invalidateSize(), 60);
       setReady((revision) => revision + 1);
     }
     void draw().catch(() => { if (!disposed) setMapError(true); });
-    return () => { disposed = true; map.current?.remove(); map.current = null; moving.current = null; };
+    return () => { disposed = true; tileLayerRef.current = null; map.current?.remove(); map.current = null; moving.current = null; };
   }, [lat, lon, radiusKm, farmLabel]);
+
+  useEffect(() => {
+    const leaflet = library.current;
+    const view = map.current;
+    if (!ready || !leaflet || !view) return;
+    if (tileLayerRef.current) view.removeLayer(tileLayerRef.current);
+    const url =
+      layer === "satellite"
+        ? "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+        : "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}";
+    tileLayerRef.current = leaflet.tileLayer(url, { attribution: "Tiles © Esri ArcGIS", maxZoom: 18 }).addTo(view);
+  }, [layer, ready]);
 
   useEffect(() => {
     const leaflet = library.current;
@@ -113,6 +147,18 @@ export function RentalMap({ origin, radiusKm, assets = [], selectedId, vehicle, 
 
   return <div className="relative isolate">
     <div ref={container} className="relative h-[360px] w-full rounded-xl border border-[#DCE7E1] bg-[#E0F2EF]" aria-label={label} />
+    <div className="absolute left-3 top-3 z-[500] flex gap-1 rounded-lg bg-white/95 p-1 shadow border border-[#DCE7E1]">
+      {(["street", "satellite"] as const).map((m) => (
+        <button
+          key={m}
+          type="button"
+          onClick={() => setLayer(m)}
+          className={`px-2.5 py-1 rounded text-[12px] font-semibold cursor-pointer ${layer === m ? "bg-[#062756] text-white" : "text-[#062756]"}`}
+        >
+          {m === "satellite" ? "Satellite" : "Street"}
+        </button>
+      ))}
+    </div>
     <button type="button" onClick={() => {
       if (vehicleLat !== undefined && vehicleLon !== undefined) map.current?.fitBounds([[lat, lon], [vehicleLat, vehicleLon]], { padding: [30, 30], maxZoom: 15 });
       else map.current?.setView([lat, lon], map.current.getZoom());

@@ -170,7 +170,7 @@ function TrackingScreen({ bookingId, leg }: { bookingId: string; leg: TrackingLe
       {!snapshot && !error && <p role="status">{tr(loadingUser || user ? "loading" : "restricted")}</p>}
     </section>
     {snapshot && <>
-      <section className="dash-card space-y-3 p-4" aria-label={tr("tracking")}>
+      <section data-guidance-section="delivery_tracking" data-guidance-id="tracking_map" className="dash-card space-y-3 p-4" aria-label={tr("tracking")}>
         {point && <RentalMap key={point.join(",")} origin={point} vehicle={snapshot.vehicle?.coordinates} path={snapshot.path}
           label={tr("tracking")} farmLabel={snapshot.destination?.name || tr("farmPin")} vehicleLabel={tr("vehicle")}
           recenterLabel={tr("center")} failureLabel={tr("mapUnavailable")} />}
@@ -191,7 +191,7 @@ function TrackingScreen({ bookingId, leg }: { bookingId: string; leg: TrackingLe
         </dl>
         {snapshot.scheduledAt && <p className="text-[14px] font-medium text-[#062756]">{tr("scheduled")} · {time(locale, snapshot.scheduledAt)}</p>}
       </section>
-      {snapshot.enabled && <section className="dash-card flex flex-wrap items-end gap-3 p-4" aria-label={tr("timeline")}>
+      {snapshot.enabled && <section data-guidance-id="tracking_controls" className="dash-card flex flex-wrap items-end gap-3 p-4" aria-label={tr("timeline")}>
         {operator && point && <a target="_blank" rel="noreferrer" className={secondary} href={`https://www.google.com/maps/dir/?api=1&destination=${point[1]},${point[0]}`}>{tr("navigation")}</a>}
         {operator && leg === "delivery" && snapshot.status === "pending" && <button type="button" className={control} disabled={busy} onClick={() => void submit({ action: "prepare" })}>{tr("prepare")}</button>}
         {operator && leg === "collection" && snapshot.status === "pending" && <form className="w-full space-y-2.5" onSubmit={(event) => {

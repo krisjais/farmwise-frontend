@@ -177,6 +177,7 @@ export function ActiveFarmBar({
 
         <div className="relative">
           <select
+            data-guidance-id="dashboard_farm_selector"
             aria-label={l.activeFarm}
             value={current.id}
             onChange={(e) => setActiveFieldId(e.target.value)}

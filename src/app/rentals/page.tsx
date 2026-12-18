@@ -36,7 +36,14 @@ interface AssetItem {
 
 interface DiscoveryResult {
   assets: AssetItem[];
-  referenceField: { id: string; name: string; coordinates: [number, number] | null } | null;
+  referenceField: {
+    id: string;
+    name: string;
+    coordinates: [number, number] | null;
+    hasSavedPin?: boolean;
+    villageName?: string | null;
+    locationKind?: "farmland_pin" | "village_centroid" | "missing_farm_pin";
+  } | null;
 }
 
 export default function RentalsPage() {
@@ -56,8 +63,8 @@ function RentalsContent() {
   const userId = user?.id;
   const [category, setCategory] = useState(searchParams.get("category") ?? "all");
   const requestedRadius = searchParams.get("radiusKm");
-  const [radiusKm, setRadiusKm] = useState(requestedRadius && ["10", "15", "25", "50"].includes(requestedRadius) ? requestedRadius : "10");
-  const [view, setView] = useState<"list" | "map">("list");
+  const [radiusKm, setRadiusKm] = useState(requestedRadius === "5" ? "5" : "10");
+  const [view, setView] = useState<"list" | "map">(searchParams.get("view") === "map" ? "map" : "list");
   const [mapSelection, setMapSelection] = useState<string | null>(null);
   const [mapRoute, setMapRoute] = useState<{ assetId: string; road: { path: [number, number][] } | null } | null>(null);
   const requestedMode = searchParams.get("transportMode");
@@ -94,9 +101,11 @@ function RentalsContent() {
   useEffect(() => {
     setCategory(searchParams.get("category") ?? "all");
     const queryRadius = searchParams.get("radiusKm");
-    if (queryRadius && ["10", "15", "25", "50"].includes(queryRadius)) setRadiusKm(queryRadius);
+    if (queryRadius === "5" || queryRadius === "10") setRadiusKm(queryRadius);
     const queryMode = searchParams.get("transportMode");
     if (queryMode && Object.hasOwn(transportLabels, queryMode)) setSearchMode(queryMode);
+    const queryView = searchParams.get("view");
+    if (queryView === "map" || queryView === "list") setView(queryView);
     const start = searchParams.get("startDate");
     const end = searchParams.get("endDate");
     if (start && end && !searchParams.get("asset")) {
@@ -229,10 +238,15 @@ function RentalsContent() {
         </SectionBanner>
 
         <ActiveFarmBar />
+        <nav aria-label="Marketplace" className="dash-card flex gap-2 p-3">
+          <Link href="/rentals" className="min-h-11 flex-1 rounded-lg bg-[#062756] px-4 py-2.5 text-center font-semibold text-white">Rent</Link>
+          <Link href="/marketplace?tab=buy" className="min-h-11 flex-1 rounded-lg border border-[#DCE7E1] px-4 py-2.5 text-center font-semibold text-[#007A6E]">Buy</Link>
+          <Link href="/marketplace?tab=sell" className="min-h-11 flex-1 rounded-lg border border-[#DCE7E1] px-4 py-2.5 text-center font-semibold text-[#007A6E]">Sell</Link>
+        </nav>
 
-        <section className="dash-card space-y-4 p-4 sm:p-5" aria-label={tr("nearby")}>
+        <section data-guidance-section="equipment_discovery" className="dash-card space-y-4 p-4 sm:p-5" aria-label={tr("nearby")}>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="space-y-2">
+            <div data-guidance-id="rental_transport_filters" className="space-y-2">
               <p className="text-[13px] font-semibold text-[#062756]">{tr("transportQuestion")}</p>
               <div className="flex flex-wrap gap-2">
                 <button
@@ -256,7 +270,7 @@ function RentalsContent() {
                 ))}
               </div>
             </div>
-            <div className="flex flex-wrap gap-2 rounded-xl bg-[#F4F8F6] p-1 border border-[#DCE7E1]">
+            <div data-guidance-id="rental_view_toggle" className="flex flex-wrap gap-2 rounded-xl bg-[#F4F8F6] p-1 border border-[#DCE7E1]">
               <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")} className="min-h-10 rounded-lg px-4 text-[13px] font-semibold text-[#334E68] aria-pressed:bg-[#062756] aria-pressed:text-white cursor-pointer">{tr("list")}</button>
               <button type="button" aria-pressed={view === "map"} onClick={() => setView("map")} className="min-h-10 rounded-lg px-4 text-[13px] font-semibold text-[#334E68] aria-pressed:bg-[#062756] aria-pressed:text-white cursor-pointer">{tr("map")}</button>
             </div>
@@ -267,13 +281,23 @@ function RentalsContent() {
               <Link href={user ? "/farm?editLocation=1&returnTo=rentals" : "/login?next=%2Ffarm%3FeditLocation%3D1%26returnTo%3Drentals"} className="inline-flex min-h-11 items-center rounded-lg bg-[#007A6E] hover:bg-[#006157] px-4 py-2.5 text-[14px] font-semibold text-white">{tr("setFarm")}</Link>
             </div>
           )}
-          {origin && <p className="text-[13px] font-medium text-[#334E68]">{tr("results")} · <span className="font-mono-figures font-semibold text-[#062756]">{radiusKm} km</span> · {assets.length}</p>}
-          {!loading && origin && assets.length < 3 && Number(radiusKm) < 50 && (
-            <div className="flex flex-wrap items-center gap-2.5 rounded-xl bg-[#F4F8F6] border border-[#DCE7E1] px-3.5 py-2.5 text-[13px]">
-              <span className="font-medium text-[#334E68]">{tr("expand")}:</span>
-              {[15, 25, 50].filter((radius) => radius > Number(radiusKm)).map((radius) => (
-                <button type="button" key={radius} onClick={() => setRadiusKm(String(radius))} className="min-h-10 rounded-lg border border-[#007A6E]/30 bg-white hover:bg-[#E0F2EF] px-3.5 font-semibold text-[#007A6E] cursor-pointer">{radius} km</button>
-              ))}
+          {origin && data?.referenceField?.locationKind === "village_centroid" && !loading && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F4F8F6] border border-[#DCE7E1] px-4 py-2.5">
+              <p className="text-[12px] text-[#334E68]">
+                Using saved farm village centre ({data.referenceField.villageName ?? data.referenceField.name}). Optionally drop a field-level pin for exact metres.
+              </p>
+              <Link href={`/farm?editLocation=1&returnTo=rentals`} className="text-[12px] font-semibold text-[#007A6E] hover:underline shrink-0">
+                Refine pin
+              </Link>
+            </div>
+          )}
+          {origin && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <p className="text-[13px] font-medium text-[#334E68]">{tr("results")} · <span className="font-semibold text-[#062756]">{radiusKm === "5" ? tr("under5Km") : tr("under10Km")}</span> · {assets.length}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="button" aria-pressed={radiusKm === "5"} onClick={() => setRadiusKm("5")} className="min-h-9 rounded-full border border-[#DCE7E1] bg-white px-3.5 text-[12px] font-semibold text-[#334E68] aria-pressed:border-[#007A6E] aria-pressed:bg-[#E0F2EF] aria-pressed:text-[#007A6E] cursor-pointer">{tr("under5Km")}</button>
+                <button type="button" aria-pressed={radiusKm === "10"} onClick={() => setRadiusKm("10")} className="min-h-9 rounded-full border border-[#DCE7E1] bg-white px-3.5 text-[12px] font-semibold text-[#334E68] aria-pressed:border-[#007A6E] aria-pressed:bg-[#E0F2EF] aria-pressed:text-[#007A6E] cursor-pointer">{tr("under10Km")}</button>
+              </div>
             </div>
           )}
         </section>
@@ -325,7 +349,7 @@ function RentalsContent() {
         )}
 
         {/* Listings Grid */}
-        <div className={view === "map" && origin ? "hidden" : "grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3"}>
+        <div data-guidance-id="rental_listings" className={view === "map" && origin ? "hidden" : "grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3"}>
           {assets.map((asset) => (
             <div
               key={asset.id}
@@ -398,7 +422,7 @@ function RentalsContent() {
 
         {/* Receipt-Style Quote & Request Modal */}
         {selectedAsset && (
-          <div className="fixed inset-0 z-50 bg-[#062756]/45 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="fixed inset-0 z-[1200] bg-[#062756]/45 backdrop-blur-xs flex items-center justify-center p-4">
             <div className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-2xl bg-white border border-[#DCE7E1] shadow-xl" role="dialog" aria-modal="true" aria-labelledby="rental-dialog-title">
               <div className="px-5 py-4 bg-[#062756] text-white flex items-center justify-between">
                 <h2 id="rental-dialog-title" className="text-[17px] font-bold">

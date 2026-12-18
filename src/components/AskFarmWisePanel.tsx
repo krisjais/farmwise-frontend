@@ -14,8 +14,10 @@ import {
   ShieldCheck,
   AlertCircle,
   Settings2,
+  Bot,
 } from "lucide-react";
 import { useFarmWise } from "@/components/FarmWiseProvider";
+import { useAgentGuidance } from "@/components/AgentGuidanceProvider";
 import {
   isSpeechSynthesisAvailable,
   listRankedIndianVoices,
@@ -74,6 +76,13 @@ const CONTEXTUAL_SUGGESTIONS = [
   "₹300 ka pipe lene se kitna bachega?",
 ];
 
+const AGENT_SUGGESTIONS = [
+  "Mujhe mitti test karwani hai",
+  "Mere khet ke 10 km andar tractor dikhao",
+  "Hindi mein baat karo",
+  "Mera tractor kitni door hai?",
+];
+
 export function AskFarmWisePanel({
   fieldId,
   fieldName,
@@ -99,8 +108,17 @@ export function AskFarmWisePanel({
     setPreferredVoiceUri,
   } = useFarmWise();
 
-  const [conversationId, setConversationId] = useState<string | null>(null);
+  const {
+    interactionMode,
+    setInteractionMode,
+    voiceState,
+    setVoiceState,
+    lastActionFeedback,
+    executeAgentActions,
+    stopGuidance,
+  } = useAgentGuidance();
   const [messages, setMessages] = useState<ChatTurn[]>([]);
+  const [conversationId, setConversationId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(false);
@@ -231,6 +249,7 @@ export function AskFarmWisePanel({
 
       const modeToSend: "auto" | "local_summary" =
         overrideMode ?? (aiConsent === "local_only" ? "local_summary" : "auto");
+      setVoiceState("processing");
 
       try {
         const res = await fetch("/api/v1/assistant/ask", {
@@ -245,6 +264,7 @@ export function AskFarmWisePanel({
             conversationId: conversationId ?? undefined,
             dashboardVersion,
             mode: modeToSend,
+            interactionMode,
           }),
         });
 
@@ -287,8 +307,14 @@ export function AskFarmWisePanel({
           data.turn,
         ]);
         setDraft("");
+        if (interactionMode === "agent" && Array.isArray(data.turn?.agentActions) && data.turn.agentActions.length > 0) {
+          void executeAgentActions(data.turn.agentActions, fieldId);
+        } else {
+          setVoiceState("idle");
+        }
       } catch {
         if (askSeqRef.current !== seq) return;
+        setVoiceState("idle");
         setDraft(clean);
         setErrorState({
           message: "Could not reach Ask FarmWise AI. Your question is kept below — tap Retry.",
@@ -298,7 +324,7 @@ export function AskFarmWisePanel({
         if (askSeqRef.current === seq) setSending(false);
       }
     },
-    [user, fieldId, aiConsent, locale, conversationId, dashboardVersion, onDashboardRefreshed]
+    [user, fieldId, aiConsent, locale, conversationId, dashboardVersion, onDashboardRefreshed, interactionMode, executeAgentActions, setVoiceState]
   );
 
   const handleSpeakTurn = (turn: ChatTurn) => {
@@ -356,17 +382,25 @@ export function AskFarmWisePanel({
       rec.interimResults = false;
       rec.maxAlternatives = 1;
       setListeningMic(true);
+      setVoiceState("listening");
       rec.onresult = (event: any) => {
         const transcript = event?.results?.[0]?.[0]?.transcript ?? "";
         if (transcript) {
-          setDraft((prev) => (prev.trim() ? `${prev.trim()} ${transcript}` : transcript));
-          setMicNote("Review or edit the transcript before sending.");
-          setTimeout(() => inputRef.current?.focus(), 40);
+          if (interactionMode === "agent") {
+            setMicNote(`Voice command: "${transcript}"`);
+            void submitQuestion(transcript);
+          } else {
+            setDraft((prev) => (prev.trim() ? `${prev.trim()} ${transcript}` : transcript));
+            setMicNote("Review or edit the transcript before sending.");
+            setTimeout(() => inputRef.current?.focus(), 40);
+          }
         }
         setListeningMic(false);
+        if (!transcript || interactionMode !== "agent") setVoiceState("idle");
       };
       rec.onerror = (event: any) => {
         setListeningMic(false);
+        setVoiceState("idle");
         const errCode = String(event?.error ?? "");
         if (errCode === "network") {
           setMicNote(
@@ -493,6 +527,53 @@ export function AskFarmWisePanel({
               </button>
             )}
           </div>
+        </div>
+      )}
+
+      {/* Agent vs Assistant Mode Strip + Live Status */}
+      <div className="px-3.5 py-2 border-b border-[#DCE7E1] bg-[#F8FCF9] flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div className="inline-flex rounded-lg border border-[#DCE7E1] bg-white p-0.5 text-[11px] font-semibold">
+          <button
+            type="button"
+            aria-pressed={interactionMode === "assistant"}
+            onClick={() => setInteractionMode("assistant")}
+            className="px-2.5 py-1 rounded-md text-[#5C728A] aria-pressed:bg-[#062756] aria-pressed:text-white cursor-pointer"
+          >
+            Assistant Mode
+          </button>
+          <button
+            type="button"
+            aria-pressed={interactionMode === "agent"}
+            onClick={() => setInteractionMode("agent")}
+            className="px-2.5 py-1 rounded-md text-[#5C728A] aria-pressed:bg-[#007A6E] aria-pressed:text-white inline-flex items-center gap-1 cursor-pointer"
+          >
+            <Bot className="w-3 h-3" />
+            <span>Agent Mode</span>
+          </button>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          {voiceState !== "idle" && (
+            <span className="px-2 py-0.5 rounded-full bg-[#E0F2EF] text-[#007A6E] text-[10px] font-bold uppercase tracking-wide">
+              {voiceState}…
+            </span>
+          )}
+          {(voiceState !== "idle" || lastActionFeedback) && (
+            <button
+              type="button"
+              onClick={stopGuidance}
+              className="h-6 px-2 rounded-md bg-[#FEE2E2] text-[#9D2020] text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Square className="w-2.5 h-2.5" />
+              <span>Stop</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {lastActionFeedback && interactionMode === "agent" && (
+        <div className="px-3.5 py-1.5 bg-[#ECFAD9] border-b border-[#C7EE94] text-[11px] font-semibold text-[#3E8805] shrink-0">
+          {lastActionFeedback}
         </div>
       )}
 
@@ -624,11 +705,13 @@ export function AskFarmWisePanel({
               </div>
             )}
 
-            {/* Contextual Question Suggestions */}
+            {/* Contextual Question & Agent Command Suggestions */}
             <div className="space-y-1.5">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-[#007A6E]">Try asking</p>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#007A6E]">
+                {interactionMode === "agent" ? "Try voice or agent commands" : "Try asking"}
+              </p>
               <div className="flex flex-wrap gap-1.5">
-                {CONTEXTUAL_SUGGESTIONS.map((q) => (
+                {(interactionMode === "agent" ? AGENT_SUGGESTIONS : CONTEXTUAL_SUGGESTIONS).map((q) => (
                   <button
                     key={q}
                     type="button"

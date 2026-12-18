@@ -7,6 +7,7 @@ import { AppShell } from "@/components/AppShell";
 import { ActiveFarmBar, type ActiveFieldOption } from "@/components/ActiveFarmBar";
 import { SectionBanner } from "@/components/DashboardWidgets";
 import { useFarmWise } from "@/components/FarmWiseProvider";
+import { useAgentGuidance } from "@/components/AgentGuidanceProvider";
 import { speakText, stopSpeaking } from "@/lib/i18n";
 import {
   acresToHectares,
@@ -25,6 +26,7 @@ const DEFAULT_LINES: CostLine[] = [
 
 export default function BudgetPage() {
   const { user, demoLogin, locale, t, activeFieldId } = useFarmWise();
+  const { prefillRequest, clearPrefill } = useAgentGuidance();
 
   const [activeField, setActiveField] = useState<ActiveFieldOption | null>(null);
   const [planId, setPlanId] = useState<string | null>(null);
@@ -44,6 +46,15 @@ export default function BudgetPage() {
   const handleFieldResolved = useCallback((field: ActiveFieldOption | null) => {
     setActiveField(field);
   }, []);
+
+  useEffect(() => {
+    if (prefillRequest?.formId !== "budget_plan") return;
+    const { cropId } = prefillRequest.values as { cropId?: string };
+    if (cropId) {
+      setPlanName(`${activeField?.name ?? "Active Farm"} · ${cropId.charAt(0).toUpperCase() + cropId.slice(1)} Plan (Draft)`);
+    }
+    clearPrefill();
+  }, [prefillRequest, clearPrefill, activeField?.name]);
 
   useEffect(() => {
     if (!user) return;
@@ -94,6 +105,15 @@ export default function BudgetPage() {
 
     return () => controller.abort();
   }, [user, activeField, activeFieldId]);
+
+  useEffect(() => {
+    if (prefillRequest?.formId !== "budget_plan") return;
+    const { cropId } = prefillRequest.values as { cropId?: string };
+    if (cropId) {
+      setPlanName(`${activeField?.name ?? "Active Farm"} · ${cropId.charAt(0).toUpperCase() + cropId.slice(1)} Plan (Draft)`);
+    }
+    clearPrefill();
+  }, [prefillRequest, clearPrefill, activeField?.name]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -276,7 +296,7 @@ export default function BudgetPage() {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* Left: Editable Harvest & Cost Lines */}
-          <div className="lg:col-span-6 dash-card p-5 sm:p-6 space-y-5">
+          <div data-guidance-section="budget_planner" data-guidance-id="budget_plan_form" className="lg:col-span-6 dash-card p-5 sm:p-6 space-y-5">
             <h2 className="text-[18px] font-bold text-[#062756]">
               Harvest &amp; expense assumptions
             </h2>

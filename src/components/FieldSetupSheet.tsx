@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Crosshair,
   MapPin,
@@ -379,14 +380,14 @@ export function FieldSetupSheet({
 
   const pinPos = toViewportPercent(activeCoords.lat, activeCoords.lon);
 
-  return (
+  const dialog = (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="field-setup-title"
-      className="fixed inset-0 z-50 bg-[#062756]/45 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-[1200] bg-[#062756]/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-6"
     >
-      <div className="w-full sm:max-w-2xl bg-white border border-[#DCE7E1] rounded-t-2xl sm:rounded-2xl shadow-xl max-h-[92vh] overflow-y-auto p-5 sm:p-6 space-y-5">
+      <div className="w-full sm:max-w-2xl bg-white border border-[#DCE7E1] rounded-t-2xl sm:rounded-2xl shadow-xl max-h-[calc(100dvh-2rem)] overflow-y-auto p-5 sm:p-6 space-y-5">
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-[12px] font-bold uppercase tracking-wider text-[#007A6E]">
@@ -513,7 +514,7 @@ export function FieldSetupSheet({
             <div
               className={
                 mapFullscreen
-                  ? "fixed inset-0 z-[60] bg-white p-4 sm:p-6 flex flex-col gap-3"
+                  ? "fixed inset-0 z-[1300] bg-white p-4 sm:p-6 flex flex-col gap-3"
                   : "rounded-xl border border-[#DCE7E1] bg-[#F4F8F6] p-3 space-y-2.5"
               }
             >
@@ -874,4 +875,9 @@ export function FieldSetupSheet({
       </div>
     </div>
   );
+
+  if (typeof document !== "undefined") {
+    return createPortal(dialog, document.body);
+  }
+  return dialog;
 }

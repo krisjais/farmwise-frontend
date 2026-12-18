@@ -114,7 +114,7 @@ export default function BookingsPage() {
           </div>
         )}
 
-        <div className="space-y-4">
+        <div data-guidance-id="bookings_list" className="space-y-4">
           {bookings.filter((b) => b.ownerId === user?.id || b.renterId === user?.id).map((b) => {
             const isOwner = user?.id === b.ownerId;
             const isRenter = user?.id === b.renterId;

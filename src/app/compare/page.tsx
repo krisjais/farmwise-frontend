@@ -7,6 +7,7 @@ import { AppShell } from "@/components/AppShell";
 import { ActiveFarmBar, type ActiveFieldOption } from "@/components/ActiveFarmBar";
 import { SectionBanner } from "@/components/DashboardWidgets";
 import { useFarmWise } from "@/components/FarmWiseProvider";
+import { useAgentGuidance } from "@/components/AgentGuidanceProvider";
 import { formatINR } from "@/domain";
 
 interface CropReason {
@@ -30,6 +31,30 @@ interface CropEval {
   careGuidance: { fertilizerNote: string; pestReferral: string } | null;
 }
 
+function normalizeCropToken(raw?: string | null): string | undefined {
+  const s = (raw ?? "").trim().toLowerCase();
+  if (!s) return undefined;
+  const pairs: Array<[string, string[]]> = [
+    ["rice", ["rice", "paddy", "भात", "चावल"]],
+    ["onion", ["onion", "kanda", "कांदा", "प्याज"]],
+    ["soybean", ["soybean", "soy", "सोयाबीन"]],
+    ["cotton", ["cotton", "kapas", "कापूस", "कपास"]],
+    ["grapes", ["grape", "draksha", "द्राक्ष", "अंगूर"]],
+    ["banana", ["banana", "kela", "केळ", "केला"]],
+    ["orange", ["orange", "santra", "संत्र", "संतरा"]],
+    ["pomegranate", ["pomegranate", "anar", "डाळिंब", "अनार"]],
+    ["strawberry", ["strawberry", "स्ट्रॉबेरी"]],
+    ["sugarcane", ["sugarcane", "ऊस", "गन्ना"]],
+    ["mango", ["mango", "आंबा"]],
+    ["chikoo", ["chikoo", "chiku", "sapota", "चिकू", "सपोटा"]],
+    ["pulses", ["pulse", "tur", "arhar", "gram", "harbhara", "हरभरा", "तूर", "moong", "urad"]],
+  ];
+  for (const [id, words] of pairs) {
+    if (words.some((w) => s.includes(w))) return id;
+  }
+  return s.split(/[^a-z]+/)[0] || undefined;
+}
+
 const STATUS_DISPLAY: Record<CropEval["status"], { label: string; bg: string; text: string }> = {
   SUITABLE: { label: "Suitable", bg: "bg-[#ECFAD9]", text: "text-[#4EA808]" },
   CONDITIONAL: { label: "Conditional fit", bg: "bg-[#FEF3C7]", text: "text-[#B45309]" },
@@ -40,11 +65,13 @@ const STATUS_DISPLAY: Record<CropEval["status"], { label: string; bg: string; te
 
 export default function ComparePage() {
   const { user, locale, selectedVillageCode, activeFieldId } = useFarmWise();
+  const { prefillRequest, clearPrefill } = useAgentGuidance();
   const [activeField, setActiveField] = useState<ActiveFieldOption | null>(null);
   const [season, setSeason] = useState<"kharif" | "rabi" | "summer">("kharif");
   const [waterOverride, setWaterOverride] = useState<"reliable" | "moderate" | "uncertain" | "rainfed_only" | "unknown">("uncertain");
   const [drainageOverride, setDrainageOverride] = useState<"well_drained" | "moderate" | "poor" | "unknown">("moderate");
   const [results, setResults] = useState<CropEval[]>([]);
+  const [rules, setRules] = useState<Array<{ districtCode: string; cropId: string; season: string }>>([]);
   const [weather, setWeather] = useState<any>(null);
   const [mandi, setMandi] = useState<any[]>([]);
   const [mandiNote, setMandiNote] = useState("");
@@ -61,9 +88,39 @@ export default function ComparePage() {
   }, []);
 
   useEffect(() => {
+    if (prefillRequest?.formId !== "crop_compare") return;
+    const { season: nextSeason, waterReliability } = prefillRequest.values as Record<string, any>;
+    if (nextSeason === "kharif" || nextSeason === "rabi" || nextSeason === "summer") setSeason(nextSeason);
+    if (waterReliability) setWaterOverride(waterReliability);
+    clearPrefill();
+  }, [prefillRequest, clearPrefill]);
+
+  useEffect(() => {
+    fetch("/api/v1/catalog/rules")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (Array.isArray(d?.rules)) setRules(d.rules);
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
     const controller = new AbortController();
     const targetFieldId = user && (activeField?.id || activeFieldId) ? (activeField?.id ?? activeFieldId!) : "guest_preview";
     const targetArea = activeField?.areaAcres ?? 2;
+
+    // Planned crop first, then approved rules for the field's own district. Never borrow another district's crops.
+    const cropIds: string[] = [];
+    const addCropId = (id?: string) => {
+      if (id && !cropIds.includes(id)) cropIds.push(id);
+    };
+    if (activeField) {
+      addCropId(normalizeCropToken(activeField.plannedCrop));
+      const districtRules = rules.filter((r) => r.districtCode === activeField.districtCode);
+      for (const r of districtRules.filter((r) => r.season === activeField.season)) addCropId(r.cropId);
+      for (const r of districtRules) addCropId(r.cropId);
+    }
+    if (cropIds.length === 0) for (const id of ["rice", "onion", "soybean"]) addCropId(id);
 
     fetch("/api/v1/comparisons", {
       method: "POST",
@@ -73,7 +130,7 @@ export default function ComparePage() {
       body: JSON.stringify({
         fieldId: targetFieldId,
         season,
-        cropIds: ["rice", "onion", "soybean"],
+        cropIds: cropIds.slice(0, 3),
         locale,
         waterReliability: waterOverride,
         drainage: drainageOverride,
@@ -89,7 +146,15 @@ export default function ComparePage() {
       .catch(() => {});
 
     return () => controller.abort();
-  }, [user, activeField, activeFieldId, season, locale, waterOverride, drainageOverride]);
+  }, [user, activeField, activeFieldId, season, locale, waterOverride, drainageOverride, rules]);
+
+  useEffect(() => {
+    if (prefillRequest?.formId !== "crop_compare") return;
+    const { season: nextSeason, waterReliability } = prefillRequest.values as Record<string, any>;
+    if (nextSeason === "kharif" || nextSeason === "rabi" || nextSeason === "summer") setSeason(nextSeason);
+    if (waterReliability) setWaterOverride(waterReliability);
+    clearPrefill();
+  }, [prefillRequest, clearPrefill]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -102,7 +167,16 @@ export default function ComparePage() {
       })
       .catch(() => {});
 
-    fetch("/api/v1/markets/prices", { signal: controller.signal })
+    const mandiParams = new URLSearchParams();
+    if (activeField) {
+      const districtName = activeField.village?.districtNameEn;
+      if (districtName) mandiParams.set("district", districtName);
+      const cropToken = normalizeCropToken(activeField.plannedCrop);
+      if (cropToken) mandiParams.set("cropId", cropToken);
+    }
+    const mandiQuery = mandiParams.toString();
+
+    fetch(`/api/v1/markets/prices${mandiQuery ? `?${mandiQuery}` : ""}`, { signal: controller.signal })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (d && !controller.signal.aborted) {
@@ -113,7 +187,7 @@ export default function ComparePage() {
       .catch(() => {});
 
     return () => controller.abort();
-  }, [activeField?.villageCode, selectedVillageCode]);
+  }, [activeField?.villageCode, activeField?.plannedCrop, activeField?.village?.districtNameEn, selectedVillageCode]);
 
   const getCropTitle = (c: CropEval["cropName"]) => {
     if (locale === "hi-IN") return c.hi;
@@ -142,7 +216,7 @@ export default function ComparePage() {
         <ActiveFarmBar onFieldResolved={handleFieldResolved} />
 
         {/* Assumption controls (lets farmer test flipping water / drainage immediately) */}
-        <section className="dash-card p-5 grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <section data-guidance-section="crop_comparison" data-guidance-id="compare_season_tabs" className="dash-card p-5 grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
             <label className="block text-[13px] font-semibold text-[#062756] mb-1">Season</label>
             <select
@@ -205,7 +279,7 @@ export default function ComparePage() {
         )}
 
         {/* Side-by-Side Comparison Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div data-guidance-id="compare_results_list" className="grid grid-cols-1 md:grid-cols-3 gap-5">
           {results.map((crop, idx) => {
             const badge = STATUS_DISPLAY[crop.status];
             const isHiddenOnMobile = idx !== mobileCropIdx;

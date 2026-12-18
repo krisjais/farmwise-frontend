@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { FarmWiseProvider } from "@/components/FarmWiseProvider";
+import { AgentGuidanceProvider } from "@/components/AgentGuidanceProvider";
 
 export const metadata: Metadata = {
   title: "FarmWise — Crop Decisions, Season Budgets & Local Equipment Rentals",
@@ -21,7 +22,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       <body className="min-h-screen bg-[#F4F8F6] text-[#062756]">
-        <FarmWiseProvider>{children}</FarmWiseProvider>
+        <FarmWiseProvider>
+          <AgentGuidanceProvider>{children}</AgentGuidanceProvider>
+        </FarmWiseProvider>
       </body>
     </html>
   );

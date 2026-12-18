@@ -528,6 +528,7 @@ function FarmContent() {
 
             <div className="flex flex-wrap gap-2 pt-1">
               <button
+                data-guidance-id="farm_location_btn"
                 type="button"
                 onClick={() => {
                   setSetupSheetMode("edit_location");
@@ -540,6 +541,7 @@ function FarmContent() {
               </button>
 
               <button
+                data-guidance-id="farm_location_btn"
                 type="button"
                 onClick={() => setEditOpen((o) => !o)}
                 className="h-9 px-3 rounded-lg bg-[#F4F8F6] hover:bg-[#E6ECF5] border border-[#DCE7E1] text-[13px] font-semibold text-[#062756] inline-flex items-center gap-1.5 cursor-pointer"
@@ -646,7 +648,7 @@ function FarmContent() {
             </div>
           </div>
 
-          <div id="soil-evidence" className="lg:col-span-7 dash-card p-5 sm:p-6 space-y-5">
+          <div id="soil-evidence" data-guidance-section="soil_evidence" className="lg:col-span-7 dash-card p-5 sm:p-6 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h2 className="text-[20px] font-bold text-[#062756]">Soil evidence</h2>
@@ -672,13 +674,23 @@ function FarmContent() {
                   Upload your soil test report and let FarmWise AI explain it in simple language.
                 </p>
               </div>
-              <Link
-                href={`/soil-report?fieldId=${encodeURIComponent(activeField.id)}`}
-                className="h-10 px-4 rounded-lg bg-[#007A6E] hover:bg-[#006157] text-white text-[13px] font-semibold inline-flex items-center gap-2 shrink-0 transition-colors"
-              >
-                <span>Understand my report with AI</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
+              <div className="flex flex-wrap gap-2 shrink-0">
+                <Link
+                  data-guidance-id="farm_soil_centres_link"
+                  href={`/soil-centres?fieldId=${encodeURIComponent(activeField.id)}`}
+                  className="h-10 px-4 rounded-lg border border-[#007A6E] bg-white hover:bg-[#E0F2EF] text-[#007A6E] text-[13px] font-semibold inline-flex items-center gap-2 transition-colors"
+                >
+                  <MapPin className="w-3.5 h-3.5" />
+                  <span>Find Soil Testing Centre</span>
+                </Link>
+                <Link
+                  href={`/soil-report?fieldId=${encodeURIComponent(activeField.id)}`}
+                  className="h-10 px-4 rounded-lg bg-[#007A6E] hover:bg-[#006157] text-white text-[13px] font-semibold inline-flex items-center gap-2 transition-colors"
+                >
+                  <span>Understand my report with AI</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
             </div>
 
             {showSoilForm && (

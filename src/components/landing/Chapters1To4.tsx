@@ -127,7 +127,7 @@ const CROPS_SHOWCASE = [
 
 const PILOT_VILLAGES = [
   { code: "548101", label: "Phulambri · Phulambri Taluka" },
-  { code: "548301", label: "Bidkin · Paithan Taluka" },
+  { code: "549458", label: "Bidkin · Paithan Taluka" },
   { code: "548201", label: "Pimpri Raja · Aurangabad Taluka" },
   { code: "548401", label: "Lasur Station · Gangapur Taluka" },
   { code: "548501", label: "Karmad · Aurangabad Taluka" },
@@ -137,10 +137,30 @@ export function Chapters1To4() {
   const [pointer, setPointer] = useState({ x: 0, y: 0 });
   const [activeHotspot, setActiveHotspot] = useState<SoilHotspot>(SOIL_HOTSPOTS[0]);
   const [selectedVillage, setSelectedVillage] = useState("548101");
+  const [villages, setVillages] = useState(PILOT_VILLAGES);
   const [locMsg, setLocMsg] = useState<string | null>(null);
   const [liveWeather, setLiveWeather] = useState<any>(null);
   const [selectedCropId, setSelectedCropId] = useState("soybean");
   const [growthStage, setGrowthStage] = useState(2);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/v1/locations")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!active || !Array.isArray(d?.villages) || d.villages.length === 0) return;
+        setVillages(
+          d.villages.map((v: any) => ({
+            code: v.villageCode,
+            label: `${v.nameEn} · ${v.talukaNameEn} Taluka, ${v.districtNameEn}`,
+          }))
+        );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -464,7 +484,7 @@ export function Chapters1To4() {
                   onChange={(e) => setSelectedVillage(e.target.value)}
                   className="h-11 pl-9 pr-3 rounded-xl bg-white/10 border border-white/20 text-[14px] text-[#F5F3E8] cursor-pointer"
                 >
-                  {PILOT_VILLAGES.map((v) => (
+                  {villages.map((v) => (
                     <option key={v.code} value={v.code} className="text-[#10251C]">
                       {v.label}
                     </option>

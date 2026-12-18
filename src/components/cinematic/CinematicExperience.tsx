@@ -79,7 +79,7 @@ const CROPS_EDITORIAL: CropEditorialCard[] = [
 
 const PILOT_VILLAGES = [
   { code: "548101", label: "Phulambri · Phulambri Taluka" },
-  { code: "548301", label: "Bidkin · Paithan Taluka" },
+  { code: "549458", label: "Bidkin · Paithan Taluka" },
   { code: "548201", label: "Pimpri Raja · Aurangabad Taluka" },
   { code: "548401", label: "Lasur Station · Gangapur Taluka" },
   { code: "548501", label: "Karmad · Aurangabad Taluka" },
@@ -89,6 +89,26 @@ export function CinematicExperience() {
   const { user, activeFieldId } = useFarmWise();
 
   const [selectedVillage, setSelectedVillage] = useState("548101");
+  const [villages, setVillages] = useState(PILOT_VILLAGES);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/v1/locations")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!active || !Array.isArray(d?.villages) || d.villages.length === 0) return;
+        setVillages(
+          d.villages.map((v: any) => ({
+            code: v.villageCode,
+            label: `${v.nameEn} · ${v.talukaNameEn} Taluka, ${v.districtNameEn}`,
+          }))
+        );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
   const [locMsg, setLocMsg] = useState<string | null>(null);
   const [liveWeather, setLiveWeather] = useState<any>(null);
   const [weatherLoading, setWeatherLoading] = useState(false);
@@ -117,7 +137,8 @@ export function CinematicExperience() {
   }, [user, activeFieldId]);
 
   useEffect(() => {
-    if (fieldSnapshot?.weather?.data) return;
+    // Always fetch weather for the selected village so the area label and the weather card stay consistent
+    // (including when the user changes the village after an active farm loads).
     const controller = new AbortController();
     setWeatherLoading(true);
     fetch(`/api/v1/weather?villageCode=${encodeURIComponent(selectedVillage)}`, {
@@ -134,7 +155,7 @@ export function CinematicExperience() {
         if (!controller.signal.aborted) setWeatherLoading(false);
       });
     return () => controller.abort();
-  }, [selectedVillage, fieldSnapshot]);
+  }, [selectedVillage]);
 
   const handleRequestLocation = () => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
@@ -347,7 +368,7 @@ export function CinematicExperience() {
                   onChange={(e) => setSelectedVillage(e.target.value)}
                   className="px-3.5 py-2.5 rounded-xl bg-[#162C22] border border-white/20 text-[13px] text-[#F5F3E8]"
                 >
-                  {PILOT_VILLAGES.map((v) => (
+                  {villages.map((v) => (
                     <option key={v.code} value={v.code}>
                       {v.label}
                     </option>
@@ -381,7 +402,7 @@ export function CinematicExperience() {
               <span>
                 {weatherLoading
                   ? "Fetching Open-Meteo..."
-                  : `${PILOT_VILLAGES.find((v) => v.code === selectedVillage)?.label ?? "Maharashtra"} · Illustrative aerial`}
+                  : `${villages.find((v) => v.code === selectedVillage)?.label ?? "Maharashtra"} · Illustrative aerial`}
               </span>
             </div>
 
@@ -392,8 +413,8 @@ export function CinematicExperience() {
                   <span>TEMP</span>
                 </div>
                 <p className="text-[18px] font-bold text-[#F5F3E8] mt-1">
-                  {liveWeather?.current?.temperatureC != null
-                    ? `${liveWeather.current.temperatureC}°C`
+                  {liveWeather?.current?.tempC != null
+                    ? `${liveWeather.current.tempC}°C`
                     : "Unavailable"}
                 </p>
               </div>
@@ -403,8 +424,8 @@ export function CinematicExperience() {
                   <span>RAIN PROB</span>
                 </div>
                 <p className="text-[18px] font-bold text-[#F5F3E8] mt-1">
-                  {liveWeather?.current?.rainProbabilityPct != null
-                    ? `${liveWeather.current.rainProbabilityPct}%`
+                  {liveWeather?.peakRainWindow?.probabilityPct != null
+                    ? `${liveWeather.peakRainWindow.probabilityPct}%`
                     : "Open-Meteo"}
                 </p>
               </div>

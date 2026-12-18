@@ -42,7 +42,7 @@ const VILLAGES = [
   { code: "548101", label: "Phulambri · Phulambri Taluka · Chhatrapati Sambhajinagar" },
   { code: "548102", label: "Wadod Bazar · Phulambri Taluka · Chhatrapati Sambhajinagar" },
   { code: "548201", label: "Pimpri Raja · Aurangabad Taluka · Chhatrapati Sambhajinagar" },
-  { code: "548301", label: "Pimpri Raja · Paithan Taluka · Chhatrapati Sambhajinagar" },
+  { code: "549458", label: "Bidkin · Paithan Taluka · Chhatrapati Sambhajinagar" },
   { code: "548401", label: "Lasur Station · Gangapur Taluka · Chhatrapati Sambhajinagar" },
   { code: "548501", label: "Karmad · Aurangabad Taluka · Chhatrapati Sambhajinagar" },
 ];
@@ -817,6 +817,8 @@ function DashboardContent() {
                     <span>{speakingSummary ? t.stopAudio : t.listenSummary}</span>
                   </button>
                   <button
+                    id="hourly-forecast"
+                    data-guidance-id="weather_hourly_section"
                     type="button"
                     onClick={() => setHourlyModalOpen(true)}
                     className="h-9 px-3.5 rounded-lg bg-[#007A6E] hover:bg-[#006157] text-white text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
