@@ -37,6 +37,15 @@ body {
   overflow-x: clip;
 }
 
+.farmwise-hero-canvas {
+  background-color: #F5F7F0;
+  background-image:
+    radial-gradient(ellipse at 10% 48%, rgba(188, 235, 104, 0.2), transparent 45%),
+    linear-gradient(rgba(16, 37, 28, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(16, 37, 28, 0.045) 1px, transparent 1px);
+  background-size: auto, 38px 38px, 38px 38px;
+}
+
 .font-serif-editorial {
   font-family: "Plus Jakarta Sans", "Source Serif 4", "Noto Sans Devanagari", system-ui, sans-serif;
   letter-spacing: -0.02em;

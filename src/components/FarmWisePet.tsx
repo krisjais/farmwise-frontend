@@ -826,9 +826,6 @@ export function FarmWisePet() {
   // Rotate proactive speech bubble every ~11s
   const speechMessages = useMemo(() => {
     const msgs: Array<{ id: string; text: string; targetTab: "chat" | "updates" }> = [];
-    for (const u of liveUpdates.slice(0, 3)) {
-      msgs.push({ id: u.id, text: `${u.title} — ${u.detail}`, targetTab: "updates" });
-    }
     msgs.push({
       id: "invite_hi",
       text:
@@ -839,8 +836,15 @@ export function FarmWisePet() {
             : "Tap me to chat in Hinglish, Hindi, Marathi or check live farm updates!",
       targetTab: "chat",
     });
+    for (const u of liveUpdates.slice(0, 3)) {
+      msgs.push({ id: u.id, text: `${u.title} — ${u.detail}`, targetTab: "updates" });
+    }
     return msgs;
   }, [liveUpdates, locale]);
+
+  useEffect(() => {
+    setBubbleIndex(0);
+  }, [locale]);
 
   useEffect(() => {
     if (drawerOpen || minimized || speechMessages.length <= 1) return;

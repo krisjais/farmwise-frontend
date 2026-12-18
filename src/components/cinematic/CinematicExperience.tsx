@@ -1,654 +1,257 @@
-"use client";
-
-import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { Fragment } from "react";
 import {
   ArrowRight,
+  ArrowUpRight,
   Calculator,
-  CloudRain,
-  Crosshair,
-  Droplets,
-  Radar,
-  Thermometer,
-  Wind,
+  FlaskConical,
+  Sprout,
+  Tractor,
 } from "lucide-react";
 import { useFarmWise } from "@/components/FarmWiseProvider";
-import { SoilHotspots } from "./SoilHotspots";
-import { AIReportAnimation } from "./AIReportAnimation";
-import { EquipmentShowcase } from "./EquipmentShowcase";
+import type { LocaleCode } from "@/domain";
 
-interface CropEditorialCard {
-  id: string;
-  name: string;
-  suitability: "Suitable" | "Conditionally suitable" | "Insufficient data";
-  confidence: string;
-  season: string;
-  water: string;
-  soil: string;
-  image: string;
-  supporting: string;
-  limiting: string;
-  missing: string;
-  source: string;
-}
-
-const CROPS_EDITORIAL: CropEditorialCard[] = [
-  {
-    id: "soybean",
-    name: "Soybean (JS-335)",
-    suitability: "Suitable",
-    confidence: "Medium (250 m map soil + field water)",
-    season: "Kharif (June–Oct)",
-    water: "Low to Moderate",
-    soil: "pH 6.0–7.8 · Well drained to moderate",
-    image: "/images/crop-soybean.jpg",
-    supporting: "Neutral-to-slightly-alkaline black cotton soil and moderate Kharif rainfall fit JS-335 well.",
-    limiting: "Waterlogging during germination or pod filling reduces stand.",
-    missing: "Field Soil Health Card N, P, K and Sulphur test.",
-    source: "VNMKV Parbhani · District Approved Crop Rules",
+const HOME_COPY = {
+  "en-IN": {
+    eyebrow: "Tools for the season ahead",
+    headline: "Good seasons start with",
+    land: "your land.",
+    intro: "Soil insight, crop choices, clear costs, and equipment close to home.",
+    start: "Start with my farm",
+    explore: "Explore FarmWise",
+    topics: ["Soil", "Crops", "Budget", "Equipment"],
+    season: "Plan your season",
+    essentials: "The essentials, in one place.",
+    seasonBody: "Start with your field. Use the information that matters to make your next decision.",
+    planning: [
+      { title: "Understand your soil", description: "Keep lab results and regional estimates clear." },
+      { title: "Compare crop options", description: "Review crops against your field conditions." },
+      { title: "Plan your costs", description: "See expected costs alongside confirmed expenses." },
+    ],
+    equipmentLabel: "Equipment for your farm",
+    localEquipment: "Local equipment",
+    equipmentHeadline: "Use what you need. Share what you don’t.",
+    equipmentBody: "Keep affordable rentals at the heart of FarmWise, with buying and selling used equipment as another option.",
+    findRent: "Find equipment to rent",
+    buySell: "Buy or sell used equipment",
+    begin: "A good place to begin",
+    profile: "Set up your farm profile.",
+    addField: "Add your field",
+    imageAlt: "Farm equipment ready for field work",
+    islandAlt: "Illustration of terraced farmland floating above the clouds",
+    fieldToSeason: "Field to season",
+    planTagline: "A clearer way to plan.",
+    equipmentWay: "Equipment, your way",
+    rentBuySell: "Rent · Buy · Sell",
+    illustrative: "Illustrative 3D view",
   },
-  {
-    id: "rice",
-    name: "Rice / Paddy (Indrayani)",
-    suitability: "Conditionally suitable",
-    confidence: "Low (requires irrigation confirmation)",
-    season: "Kharif (June–Nov)",
-    water: "High (reliable supply needed)",
-    soil: "pH 5.5–7.5 · Holds standing water",
-    image: "/images/crop-paddy.jpg",
-    supporting: "Suitable pH range when bunded plots can retain standing water.",
-    limiting: "High failure risk if irrigation is uncertain or strictly rainfed.",
-    missing: "Confirmed canal/borewell reliability through grain filling.",
-    source: "MPKV Rahuri / ICAR-IIRR",
+  "hi-IN": {
+    eyebrow: "आने वाले खेती के मौसम के लिए आसान साधन",
+    headline: "अच्छे मौसम की शुरुआत होती है",
+    land: "आपकी ज़मीन से।",
+    intro: "मिट्टी की जानकारी, फसल के विकल्प, साफ़ लागत और पास के कृषि उपकरण।",
+    start: "अपने खेत से शुरू करें",
+    explore: "FarmWise देखें",
+    topics: ["मिट्टी", "फसलें", "बजट", "उपकरण"],
+    season: "मौसम की योजना बनाएँ",
+    essentials: "ज़रूरी जानकारी, एक ही जगह।",
+    seasonBody: "अपने खेत से शुरुआत करें। अगला फैसला लेने के लिए काम की जानकारी देखें।",
+    planning: [
+      { title: "मिट्टी को समझें", description: "प्रयोगशाला रिपोर्ट और क्षेत्रीय अनुमानों को अलग-अलग देखें।" },
+      { title: "फसलों की तुलना करें", description: "अपने खेत की परिस्थितियों के अनुसार फसलें परखें।" },
+      { title: "खर्च की योजना बनाएँ", description: "अनुमानित लागत और पक्के खर्च साथ में देखें।" },
+    ],
+    equipmentLabel: "आपके खेत के लिए उपकरण",
+    localEquipment: "पास के कृषि उपकरण",
+    equipmentHeadline: "ज़रूरत का उपकरण लें, अपना उपकरण साझा करें।",
+    equipmentBody: "FarmWise में किफ़ायती किराये को प्राथमिकता दें। इस्तेमाल किए हुए उपकरण खरीदने और बेचने का विकल्प भी उपलब्ध है।",
+    findRent: "किराये के उपकरण खोजें",
+    buySell: "इस्तेमाल किए उपकरण खरीदें या बेचें",
+    begin: "शुरुआत यहाँ से करें",
+    profile: "अपने खेत की जानकारी जोड़ें।",
+    addField: "अपने खेत का विवरण जोड़ें",
+    imageAlt: "खेत में काम के लिए तैयार कृषि उपकरण",
+    islandAlt: "बादलों के ऊपर तैरते सीढ़ीदार खेत का चित्र",
+    fieldToSeason: "खेत से मौसम तक",
+    planTagline: "खेती की योजना का आसान तरीका।",
+    equipmentWay: "आपकी ज़रूरत के उपकरण",
+    rentBuySell: "किराया · खरीदें · बेचें",
+    illustrative: "उदाहरणात्मक 3D दृश्य",
   },
-  {
-    id: "onion",
-    name: "Kharif Onion (Bhima Super)",
-    suitability: "Conditionally suitable",
-    confidence: "Medium (drainage sensitive)",
-    season: "Kharif / Late Kharif",
-    water: "Moderate (controlled irrigation)",
-    soil: "pH 6.0–7.5 · Well drained only",
-    image: "/images/crop-onion.jpg",
-    supporting: "Controlled drip/furrow irrigation supports bulb sizing on raised beds.",
-    limiting: "Sensitive to standing rainwater and heavy clay waterlogging.",
-    missing: "Field drainage confirmation and EC salinity reading.",
-    source: "ICAR-DOGR Rajgurunagar",
+  "mr-IN": {
+    eyebrow: "पुढील हंगामासाठी उपयुक्त साधने",
+    headline: "चांगल्या हंगामाची सुरुवात होते",
+    land: "तुमच्या जमिनीपासून.",
+    intro: "मातीची माहिती, पिकांचे पर्याय, स्पष्ट खर्च आणि जवळची शेतीची अवजारे.",
+    start: "माझ्या शेतापासून सुरुवात करा",
+    explore: "FarmWise पाहा",
+    topics: ["माती", "पिके", "अंदाजपत्रक", "अवजारे"],
+    season: "हंगामाचे नियोजन करा",
+    essentials: "आवश्यक माहिती, एकाच ठिकाणी.",
+    seasonBody: "तुमच्या शेतापासून सुरुवात करा. पुढचा निर्णय घेण्यासाठी उपयुक्त माहिती वापरा.",
+    planning: [
+      { title: "तुमची माती समजून घ्या", description: "प्रयोगशाळेचे निकाल आणि प्रादेशिक अंदाज वेगळे पाहा." },
+      { title: "पीक पर्यायांची तुलना करा", description: "तुमच्या शेताच्या परिस्थितीनुसार पिकांचा आढावा घ्या." },
+      { title: "खर्चाचे नियोजन करा", description: "अपेक्षित खर्च आणि निश्चित खर्च एकत्र पाहा." },
+    ],
+    equipmentLabel: "तुमच्या शेतासाठी अवजारे",
+    localEquipment: "जवळची शेतीची अवजारे",
+    equipmentHeadline: "गरजेची अवजारे वापरा. तुमची अवजारे इतरांना द्या.",
+    equipmentBody: "FarmWise मध्ये परवडणाऱ्या भाड्याच्या अवजारांना प्राधान्य आहे. वापरलेली अवजारे खरेदी-विक्रीचाही पर्याय उपलब्ध आहे.",
+    findRent: "भाड्याची अवजारे शोधा",
+    buySell: "वापरलेली अवजारे खरेदी करा किंवा विका",
+    begin: "सुरुवात इथून करा",
+    profile: "तुमच्या शेताची माहिती भरा.",
+    addField: "तुमच्या शेताची माहिती जोडा",
+    imageAlt: "शेतकामासाठी तयार शेतीची अवजारे",
+    islandAlt: "ढगांवर तरंगणाऱ्या पायऱ्यांच्या शेताचे चित्र",
+    fieldToSeason: "शेतापासून हंगामापर्यंत",
+    planTagline: "नियोजन करण्याचा सोपा मार्ग.",
+    equipmentWay: "तुमच्या गरजेनुसार अवजारे",
+    rentBuySell: "भाड्याने · खरेदी · विक्री",
+    illustrative: "प्रातिनिधिक 3D दृश्य",
   },
-];
-
-const PILOT_VILLAGES = [
-  { code: "548101", label: "Phulambri · Phulambri Taluka" },
-  { code: "549458", label: "Bidkin · Paithan Taluka" },
-  { code: "548201", label: "Pimpri Raja · Aurangabad Taluka" },
-  { code: "548401", label: "Lasur Station · Gangapur Taluka" },
-  { code: "548501", label: "Karmad · Aurangabad Taluka" },
-];
+} satisfies Record<LocaleCode, {
+  eyebrow: string; headline: string; land: string; intro: string; start: string; explore: string;
+  topics: string[]; fieldToSeason: string; planTagline: string; equipmentWay: string; rentBuySell: string; illustrative: string;
+  season: string; essentials: string; seasonBody: string;
+  planning: Array<{ title: string; description: string }>;
+  equipmentLabel: string; localEquipment: string; equipmentHeadline: string; equipmentBody: string;
+  findRent: string; buySell: string; begin: string; profile: string; addField: string; imageAlt: string; islandAlt: string;
+}>;
 
 export function CinematicExperience() {
-  const { user, activeFieldId } = useFarmWise();
-
-  const [selectedVillage, setSelectedVillage] = useState("548101");
-  const [villages, setVillages] = useState(PILOT_VILLAGES);
-
-  useEffect(() => {
-    let active = true;
-    fetch("/api/v1/locations")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (!active || !Array.isArray(d?.villages) || d.villages.length === 0) return;
-        setVillages(
-          d.villages.map((v: any) => ({
-            code: v.villageCode,
-            label: `${v.nameEn} · ${v.talukaNameEn} Taluka, ${v.districtNameEn}`,
-          }))
-        );
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
-  const [locMsg, setLocMsg] = useState<string | null>(null);
-  const [liveWeather, setLiveWeather] = useState<any>(null);
-  const [weatherLoading, setWeatherLoading] = useState(false);
-  const [fieldSnapshot, setFieldSnapshot] = useState<any>(null);
-
-  useEffect(() => {
-    if (!user || !activeFieldId) {
-      setFieldSnapshot(null);
-      return;
-    }
-    const controller = new AbortController();
-    fetch(`/api/v1/fields/${encodeURIComponent(activeFieldId)}/dashboard`, {
-      credentials: "include",
-      signal: controller.signal,
-    })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((snap) => {
-        if (snap && !controller.signal.aborted) {
-          setFieldSnapshot(snap);
-          if (snap.field?.villageCode) setSelectedVillage(snap.field.villageCode);
-          if (snap.weather?.data) setLiveWeather(snap.weather.data);
-        }
-      })
-      .catch(() => {});
-    return () => controller.abort();
-  }, [user, activeFieldId]);
-
-  useEffect(() => {
-    // Always fetch weather for the selected village so the area label and the weather card stay consistent
-    // (including when the user changes the village after an active farm loads).
-    const controller = new AbortController();
-    setWeatherLoading(true);
-    fetch(`/api/v1/weather?villageCode=${encodeURIComponent(selectedVillage)}`, {
-      signal: controller.signal,
-    })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (!controller.signal.aborted) {
-          setLiveWeather(d);
-          setWeatherLoading(false);
-        }
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setWeatherLoading(false);
-      });
-    return () => controller.abort();
-  }, [selectedVillage]);
-
-  const handleRequestLocation = () => {
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setLocMsg("Device GPS unavailable. Select your village manually below.");
-      return;
-    }
-    setLocMsg("Requesting coordinates from your device...");
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLocMsg(
-          `Detected coordinates ${pos.coords.latitude.toFixed(3)}°N, ${pos.coords.longitude.toFixed(3)}°E. Confirm your field village below before saving.`
-        );
-      },
-      () => {
-        setLocMsg("Location permission declined. Manual village selection stays active below.");
-      },
-      { timeout: 6000 }
-    );
-  };
-
+  const { locale } = useFarmWise();
+  const copy = HOME_COPY[locale];
+  const planningLinks = [
+    { ...copy.planning[0], href: "/evidence", icon: FlaskConical },
+    { ...copy.planning[1], href: "/compare", icon: Sprout },
+    { ...copy.planning[2], href: "/budget", icon: Calculator },
+  ];
   return (
-    <div className="bg-[#10251C] text-[#F5F3E8]">
-      {/* 1. HERO — PHOTOREALISTIC INDIAN AGRICULTURAL LANDSCAPE */}
-      <section className="relative min-h-[82vh] flex items-center overflow-hidden">
-        <img
-          src="/images/hero-field.jpg"
-          alt="Indian agricultural farmland bathed in warm morning sunlight"
-          className="absolute inset-0 w-full h-full object-cover object-center opacity-85 pointer-events-none"
-        />
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-r from-[#10251C]/92 via-[#10251C]/58 to-[#10251C]/20 pointer-events-none"
-        />
-
-        <div className="relative z-10 max-w-[1280px] mx-auto w-full px-4 sm:px-6 py-24 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-          <div className="lg:col-span-7 space-y-6">
-            <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#10251C]/80 border border-[#BCEB68]/35 font-mono text-[11px] uppercase tracking-wider text-[#BCEB68]">
-              Precision Agricultural Decision Support · India
-            </span>
-
-            <h1
-              style={{ fontFamily: "Manrope, sans-serif" }}
-              className="text-[42px] sm:text-[56px] lg:text-[64px] font-bold leading-[1.06] tracking-[-0.025em] text-[#F5F3E8]"
-            >
-              Better decisions.{" "}
-              <span className="text-[#BCEB68]">Better harvests.</span>
+    <div className="bg-[#F5F3E8] text-[#10251C]">
+      <section className="farmwise-hero-canvas relative isolate overflow-hidden text-[#10251C]">
+        <div aria-hidden="true" className="pointer-events-none absolute -left-28 top-20 h-80 w-80 rounded-full bg-[#BCEB68]/25 blur-3xl" />
+        <div className="relative mx-auto grid min-h-[min(820px,calc(100svh-64px))] w-full max-w-[1400px] grid-cols-1 items-center gap-2 px-5 py-10 sm:px-8 sm:py-14 lg:grid-cols-12 lg:gap-2 lg:py-12">
+          <div className="relative z-10 pb-7 lg:col-span-5 lg:pb-0">
+            <p className="mb-6 inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.19em] text-[#52745A] sm:text-xs">
+              <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[#74A747] shadow-[0_0_0_4px_rgba(116,167,71,0.14)]" />
+              {copy.eyebrow}
+            </p>
+            <h1 className="max-w-[600px] text-balance text-[3.2rem] font-semibold leading-[0.99] tracking-[-0.055em] sm:text-7xl lg:text-[5rem]">
+              {copy.headline} <span className="text-[#19765D]">{copy.land}</span>
             </h1>
-
-            <p className="text-[16px] sm:text-[18px] text-[#F5F3E8]/90 max-w-xl leading-relaxed">
-              Understand your soil, discover suitable crops, plan farming expenses and access
-              affordable agricultural resources — all in one place.
-            </p>
-
-            <div className="flex flex-wrap items-center gap-3.5 pt-2">
-              <Link
-                href="/farm"
-                className="px-6 py-3.5 rounded-xl bg-[#BCEB68] text-[#10251C] font-semibold text-[15px] inline-flex items-center gap-2 hover:brightness-95 transition-all"
-              >
-                <span>Analyze My Farm</span>
-                <ArrowRight className="w-4 h-4" />
+            <p className="mt-6 max-w-[470px] text-base leading-7 text-[#33473A]/80 sm:text-lg sm:leading-8">{copy.intro}</p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Link href="/farm" className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-[#146B55] px-5 font-semibold text-white shadow-[0_10px_26px_rgba(20,107,85,0.2)] transition hover:-translate-y-0.5 hover:bg-[#0F5A47]">
+                {copy.start}<ArrowRight className="h-4 w-4" />
               </Link>
-              <a
-                href="#challenges"
-                className="px-6 py-3.5 rounded-xl bg-[#10251C]/80 text-[#F5F3E8] border border-white/25 font-semibold text-[15px] hover:bg-[#10251C] transition-all"
-              >
-                Explore Farmwise
-              </a>
+              <Link href="#planning-title" className="inline-flex min-h-12 items-center rounded-xl border border-[#10251C]/20 bg-white/55 px-5 font-semibold text-[#10251C] transition hover:border-[#146B55]/45 hover:bg-white">
+                {copy.explore}
+              </Link>
+            </div>
+            <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-medium text-[#52745A] sm:text-sm">
+              {copy.topics.map((topic, index) => <Fragment key={topic}><span>{topic}</span>{index < copy.topics.length - 1 && <span aria-hidden="true" className="h-1 w-1 rounded-full bg-[#91A583]" />}</Fragment>)}
             </div>
           </div>
 
-          <div className="lg:col-span-5 flex lg:justify-end">
-            <div className="rounded-2xl bg-[#10251C]/85 backdrop-blur-md border border-white/15 p-5 max-w-sm space-y-2 text-[13px]">
-              <p className="font-mono text-[11px] uppercase tracking-wider text-[#D7B76B]">
-                {fieldSnapshot ? `Active Farm · ${fieldSnapshot.field?.name}` : "Evidence-First Planning"}
-              </p>
-              <p className="text-[#F5F3E8]/90 leading-relaxed">
-                {fieldSnapshot
-                  ? `${fieldSnapshot.field?.villageName}, ${fieldSnapshot.field?.districtName} · ${fieldSnapshot.field?.areaAcres} acres · ${fieldSnapshot.field?.season} season`
-                  : "Separates laboratory Soil Health Card measurements from 250 m map estimates, live Open-Meteo weather, and dated mandi records."}
-              </p>
+          <div className="relative mx-auto h-[390px] w-full max-w-[720px] sm:h-[520px] lg:col-span-7 lg:h-[620px]">
+            <div aria-hidden="true" className="absolute inset-[5%] rounded-full border border-[#55836B]/20 bg-[radial-gradient(circle_at_50%_45%,rgba(255,255,255,0.68),rgba(255,255,255,0)_70%)]" />
+            <img src="/images/chapter1-island.jpg" alt={copy.islandAlt} className="absolute left-[3%] top-[18%] h-[68%] w-[94%] object-cover object-center shadow-[0_28px_60px_rgba(23,54,40,0.2)] sm:top-[15%] sm:h-[72%]" />
+            <div className="absolute right-[4%] top-[8%] z-10 w-[180px] rounded-2xl border border-white/80 bg-white/90 p-3.5 shadow-[0_18px_48px_rgba(23,54,40,0.14)] backdrop-blur-sm sm:right-[5%] sm:w-[205px] sm:p-4">
+              <p className="text-[9px] font-bold uppercase tracking-[0.15em] text-[#64836C]">{copy.fieldToSeason}</p>
+              <p className="mt-2 text-sm font-semibold leading-snug text-[#173628] sm:text-base">{copy.planTagline}</p>
+              <div className="mt-3 flex flex-wrap gap-1.5 text-[9px] font-semibold text-[#477153] sm:text-[10px]">
+                {copy.topics.slice(0, 3).map((topic) => <span key={topic} className="rounded-full bg-[#E8F1DF] px-2 py-1">{topic}</span>)}
+              </div>
             </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 2. REAL-WORLD FARMING CHALLENGES (WARM IVORY EDITORIAL SECTION) */}
-      <section id="challenges" className="py-20 sm:py-24 bg-[#F5F3E8] text-[#10251C]">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 space-y-12">
-          <div className="max-w-2xl space-y-3">
-            <span className="font-mono text-[11px] uppercase tracking-wider text-[#896044]">
-              Why FarmWise Exists
-            </span>
-            <h2
-              style={{ fontFamily: "Manrope, sans-serif" }}
-              className="text-[32px] sm:text-[40px] font-bold leading-tight"
-            >
-              Built around the real decisions Indian farmers face each season.
-            </h2>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-            <div className="lg:col-span-6 rounded-2xl overflow-hidden border border-[#10251C]/12 shadow-lg">
-              <img
-                src="/images/crop-soybean.jpg"
-                alt="Healthy soybean rows growing in Maharashtra black soil"
-                className="w-full h-[340px] sm:h-[400px] object-cover"
-              />
+            <div className="absolute bottom-[5%] left-[1%] z-10 flex max-w-[250px] items-center gap-3 rounded-2xl border border-white/10 bg-[#173628]/95 p-3.5 text-white shadow-[0_18px_48px_rgba(17,45,31,0.24)] sm:bottom-[3%] sm:left-[4%] sm:p-4">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#BCEB68] text-[#173628]"><Tractor aria-hidden="true" className="h-5 w-5" /></span>
+              <span><span className="block text-xs font-bold sm:text-sm">{copy.equipmentWay}</span><span className="mt-0.5 block text-[10px] text-white/70 sm:text-xs">{copy.rentBuySell}</span></span>
             </div>
-
-            <div className="lg:col-span-6 divide-y divide-[#10251C]/12 border-y border-[#10251C]/12">
-              {[
-                {
-                  title: "Uncertain crop selection",
-                  desc: "Evaluates suitability against water reliability, soil pH, drainage, and regional university rules—with missing evidence stated openly.",
-                },
-                {
-                  title: "Lack of accessible soil information",
-                  desc: "Combines 250 m SoilGrids baseline estimates with your field Soil Health Card without ever confusing the two.",
-                },
-                {
-                  title: "Unpredictable farming expenses",
-                  desc: "Separates actual incurred costs from projected expenses and calculates exact break-even price and yield.",
-                },
-                {
-                  title: "Limited affordable equipment access",
-                  desc: "Surfaces nearby tractors, pumps, and irrigation sets ranked by straight-line distance and benchmarked against local quotes.",
-                },
-                {
-                  title: "Difficulty understanding agricultural reports",
-                  desc: "MOTI explains Soil Health Card readings in English, Hindi, Hinglish, and Marathi with zero invented values.",
-                },
-              ].map((item) => (
-                <div key={item.title} className="py-4 space-y-1">
-                  <h3 className="text-[16px] font-bold text-[#10251C]">{item.title}</h3>
-                  <p className="text-[14px] text-[#10251C]/75 leading-relaxed">{item.desc}</p>
-                </div>
-              ))}
-            </div>
+            <span className="absolute bottom-[6%] right-[4%] z-10 rounded-full bg-[#F8FAF3]/90 px-3 py-1.5 text-[9px] font-semibold uppercase tracking-[0.12em] text-[#52745A] shadow-sm">{copy.illustrative}</span>
           </div>
         </div>
       </section>
 
-      {/* 3. SOIL INTELLIGENCE */}
-      <section id="soil-intelligence" className="py-20 sm:py-24 bg-[#10251C] text-[#F5F3E8]">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 space-y-10">
-          <div className="max-w-2xl space-y-3">
-            <span className="font-mono text-[11px] uppercase tracking-wider text-[#BCEB68]">
-              Soil Intelligence
-            </span>
-            <h2
-              style={{ fontFamily: "Manrope, sans-serif" }}
-              className="text-[32px] sm:text-[40px] font-bold leading-tight"
-            >
-              Understand what your soil is telling you.
+      <section aria-labelledby="planning-title" className="px-5 py-20 sm:px-8 sm:py-24">
+        <div className="mx-auto grid max-w-[1180px] grid-cols-1 gap-12 lg:grid-cols-12 lg:gap-20">
+          <div className="max-w-md lg:col-span-4">
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#896044]">{copy.season}</p>
+            <h2 id="planning-title" className="mt-4 text-3xl font-semibold leading-tight tracking-[-0.03em] sm:text-4xl">
+              {copy.essentials}
             </h2>
-            <p className="text-[15px] text-[#F5F3E8]/85 leading-relaxed">
-              Verified laboratory measurements take priority over 250 m regional map estimates.
-              Missing nutrients remain explicitly marked as unavailable rather than shown as zero.
+            <p className="mt-4 max-w-sm leading-7 text-[#10251C]/70">
+              {copy.seasonBody}
             </p>
           </div>
 
-          <SoilHotspots
-            liveSoil={
-              fieldSnapshot
-                ? {
-                    isAuthenticated: true,
-                    confirmedPh: fieldSnapshot.soil?.confirmedReading?.value ?? null,
-                    mapPh: fieldSnapshot.soil?.mapEstimate?.value ?? null,
-                    organicCarbonGkg:
-                      fieldSnapshot.soil?.mapEstimate?.additionalProperties?.organicCarbonGkg ?? null,
-                  }
-                : null
-            }
-          />
-        </div>
-      </section>
-
-      {/* 4. LOCATION INTELLIGENCE */}
-      <section className="py-20 sm:py-24 bg-[#162C22] text-[#F5F3E8] border-t border-white/10">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-          <div className="lg:col-span-5 space-y-5">
-            <span className="font-mono text-[11px] uppercase tracking-wider text-[#BCEB68]">
-              Location Intelligence
-            </span>
-            <h2
-              style={{ fontFamily: "Manrope, sans-serif" }}
-              className="text-[32px] sm:text-[40px] font-bold leading-tight"
-            >
-              Your land. Your conditions. Your decisions.
-            </h2>
-            <p className="text-[15px] text-[#F5F3E8]/85 leading-relaxed">
-              Fetch live Open-Meteo weather for your taluka or confirm your field village manually
-              if you are currently away from your land.
-            </p>
-
-            <div className="rounded-2xl bg-[#10251C] border border-white/15 p-5 space-y-4">
-              <div className="flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  onClick={handleRequestLocation}
-                  className="px-4 py-2.5 rounded-xl bg-[#BCEB68] text-[#10251C] font-semibold text-[13px] inline-flex items-center gap-2 hover:brightness-95 cursor-pointer"
-                >
-                  <Crosshair className="w-4 h-4" />
-                  <span>Use My Location</span>
-                </button>
-
-                <select
-                  aria-label="Select village manually"
-                  value={selectedVillage}
-                  onChange={(e) => setSelectedVillage(e.target.value)}
-                  className="px-3.5 py-2.5 rounded-xl bg-[#162C22] border border-white/20 text-[13px] text-[#F5F3E8]"
-                >
-                  {villages.map((v) => (
-                    <option key={v.code} value={v.code}>
-                      {v.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {locMsg && (
-                <p className="text-[12px] font-mono text-[#BCEB68] bg-[#162C22] rounded-lg px-3 py-2">
-                  {locMsg}
-                </p>
-              )}
-
-              <p className="text-[11px] font-mono text-[#F5F3E8]/70">
-                Illustrative aerial imagery shown on the right is for regional context, not live
-                plot-level satellite imagery.
-              </p>
-            </div>
-          </div>
-
-          <div className="lg:col-span-7 relative rounded-2xl overflow-hidden border border-white/15 bg-[#10251C] shadow-2xl">
-            <img
-              src="/images/chapter3-aerial.jpg"
-              alt="Illustrative aerial agricultural plots in Maharashtra"
-              className="w-full h-[360px] sm:h-[420px] object-cover opacity-80"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#10251C] via-[#10251C]/25 to-transparent" />
-
-            <div className="absolute top-4 left-4 flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#10251C]/90 border border-[#BCEB68]/40 text-[11px] font-mono text-[#BCEB68]">
-              <Radar className="w-3.5 h-3.5" />
-              <span>
-                {weatherLoading
-                  ? "Fetching Open-Meteo..."
-                  : `${villages.find((v) => v.code === selectedVillage)?.label ?? "Maharashtra"} · Illustrative aerial`}
-              </span>
-            </div>
-
-            <div className="absolute bottom-4 left-4 right-4 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              <div className="rounded-xl bg-[#10251C]/90 border border-white/12 p-3">
-                <div className="flex items-center gap-1.5 text-[10px] font-mono text-[#F5F3E8]/65">
-                  <Thermometer className="w-3.5 h-3.5 text-[#D7B76B]" />
-                  <span>TEMP</span>
-                </div>
-                <p className="text-[18px] font-bold text-[#F5F3E8] mt-1">
-                  {liveWeather?.current?.tempC != null
-                    ? `${liveWeather.current.tempC}°C`
-                    : "Unavailable"}
-                </p>
-              </div>
-              <div className="rounded-xl bg-[#10251C]/90 border border-white/12 p-3">
-                <div className="flex items-center gap-1.5 text-[10px] font-mono text-[#F5F3E8]/65">
-                  <CloudRain className="w-3.5 h-3.5 text-[#BCEB68]" />
-                  <span>RAIN PROB</span>
-                </div>
-                <p className="text-[18px] font-bold text-[#F5F3E8] mt-1">
-                  {liveWeather?.peakRainWindow?.probabilityPct != null
-                    ? `${liveWeather.peakRainWindow.probabilityPct}%`
-                    : "Open-Meteo"}
-                </p>
-              </div>
-              <div className="rounded-xl bg-[#10251C]/90 border border-white/12 p-3">
-                <div className="flex items-center gap-1.5 text-[10px] font-mono text-[#F5F3E8]/65">
-                  <Droplets className="w-3.5 h-3.5 text-[#BCEB68]" />
-                  <span>HUMIDITY</span>
-                </div>
-                <p className="text-[18px] font-bold text-[#F5F3E8] mt-1">
-                  {liveWeather?.current?.humidityPct != null
-                    ? `${liveWeather.current.humidityPct}%`
-                    : "Regional"}
-                </p>
-              </div>
-              <div className="rounded-xl bg-[#10251C]/90 border border-white/12 p-3">
-                <div className="flex items-center gap-1.5 text-[10px] font-mono text-[#F5F3E8]/65">
-                  <Wind className="w-3.5 h-3.5 text-[#D7B76B]" />
-                  <span>FORECAST</span>
-                </div>
-                <p className="text-[13px] font-bold text-[#BCEB68] mt-1.5">7-Day Open-Meteo</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 5. CROP RECOMMENDATIONS (REAL CROP PHOTOGRAPHS + EVIDENCE, NO FAKE %) */}
-      <section className="py-20 sm:py-24 bg-[#F5F3E8] text-[#10251C]">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 space-y-10">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-            <div className="space-y-2 max-w-2xl">
-              <span className="font-mono text-[11px] uppercase tracking-wider text-[#896044]">
-                Crop Recommendations ·{" "}
-                {fieldSnapshot ? `Active Farm: ${fieldSnapshot.field?.name}` : "Pilot Demonstration Example"}
-              </span>
-              <h2
-                style={{ fontFamily: "Manrope, sans-serif" }}
-                className="text-[32px] sm:text-[40px] font-bold leading-tight"
+          <div className="divide-y divide-[#10251C]/15 border-y border-[#10251C]/15 lg:col-span-8">
+            {planningLinks.map(({ title, description, href, icon: Icon }, index) => (
+              <Link
+                key={href}
+                href={href}
+                className="group grid min-h-[94px] grid-cols-[42px_1fr_24px] items-center gap-4 py-5 transition-colors hover:bg-white/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#007A6E] sm:grid-cols-[48px_1fr_24px]"
               >
-                Grow what your land is ready for.
-              </h2>
-              <p className="text-[15px] text-[#10251C]/75">
-                Each crop shows its suitability status, supporting factors, limiting factors,
-                missing evidence, and agricultural university source—never arbitrary accuracy percentages.
-              </p>
-            </div>
-            <Link
-              href="/compare"
-              className="px-5 py-2.5 rounded-xl bg-[#10251C] text-[#F5F3E8] text-[13px] font-semibold inline-flex items-center gap-2 self-start md:self-auto hover:opacity-95"
-            >
-              <span>Compare Crops for Your Field</span>
-              <ArrowRight className="w-4 h-4" />
-            </Link>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {CROPS_EDITORIAL.map((crop) => (
-              <div
-                key={crop.id}
-                className="rounded-2xl bg-white border border-[#10251C]/12 overflow-hidden flex flex-col justify-between shadow-sm"
-              >
-                <div className="h-48 overflow-hidden relative">
-                  <img
-                    src={crop.image}
-                    alt={crop.name}
-                    className="w-full h-full object-cover"
-                  />
-                  <span className="absolute top-3 right-3 px-3 py-1 rounded-full bg-[#10251C]/90 text-[#BCEB68] font-mono text-[11px] font-semibold">
-                    {crop.suitability}
+                <span className="font-mono text-xs text-[#896044]">0{index + 1}</span>
+                <span>
+                  <span className="flex items-center gap-2 font-semibold text-[#10251C]">
+                    <Icon aria-hidden="true" className="h-4 w-4 text-[#147765]" />
+                    {title}
                   </span>
-                </div>
-
-                <div className="p-5 space-y-3 flex-1 flex flex-col justify-between">
-                  <div className="space-y-2.5">
-                    <div>
-                      <h3 className="text-[19px] font-bold text-[#10251C]">{crop.name}</h3>
-                      <p className="font-mono text-[11px] text-[#896044]">
-                        {crop.season} · Confidence: {crop.confidence}
-                      </p>
-                    </div>
-
-                    <div className="space-y-1.5 text-[13px]">
-                      <p>
-                        <strong className="text-[#15803D]">Supporting:</strong>{" "}
-                        <span className="text-[#10251C]/80">{crop.supporting}</span>
-                      </p>
-                      <p>
-                        <strong className="text-[#B45309]">Limiting:</strong>{" "}
-                        <span className="text-[#10251C]/80">{crop.limiting}</span>
-                      </p>
-                      <p>
-                        <strong className="text-[#475569]">Missing evidence:</strong>{" "}
-                        <span className="text-[#10251C]/75">{crop.missing}</span>
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="pt-3 border-t border-[#10251C]/10 flex items-center justify-between text-[11px] font-mono text-[#10251C]/65">
-                    <span>{crop.source}</span>
-                    <Link href="/compare" className="text-[#10251C] font-bold hover:underline">
-                      Inspect →
-                    </Link>
-                  </div>
-                </div>
-              </div>
+                  <span className="mt-1 block text-sm leading-6 text-[#10251C]/65">{description}</span>
+                </span>
+                <ArrowUpRight aria-hidden="true" className="h-5 w-5 text-[#147765] transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+              </Link>
             ))}
           </div>
         </div>
       </section>
 
-      {/* 6. MOTI AI — PERSONALIZED AGRICULTURAL ASSISTANT */}
-      <section className="py-20 sm:py-24 bg-[#10251C] text-[#F5F3E8]">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 space-y-4">
-          <p className="font-mono text-[11px] uppercase tracking-wider text-[#D7B76B]">
-            Sample Conversation Example · Live MOTI Assistant Available After Sign-In
-          </p>
-          <AIReportAnimation />
-        </div>
-      </section>
+      <section aria-labelledby="equipment-title" className="bg-[#10251C] px-5 py-16 text-[#F5F3E8] sm:px-8 sm:py-20">
+        <div className="mx-auto grid max-w-[1180px] items-center gap-10 lg:grid-cols-12 lg:gap-16">
+          <div className="relative min-h-[260px] overflow-hidden rounded-2xl lg:col-span-5 lg:min-h-[340px]">
+            <img
+              src="/images/equip-tractor.jpg"
+              alt={copy.imageAlt}
+              className="absolute inset-0 h-full w-full object-cover"
+            />
+            <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-[#10251C]/55 to-transparent" />
+            <div className="absolute bottom-4 left-4 inline-flex items-center gap-2 rounded-lg bg-[#10251C]/85 px-3 py-2 text-sm font-medium text-white">
+              <Tractor aria-hidden="true" className="h-4 w-4 text-[#BCEB68]" />
+              {copy.equipmentLabel}
+            </div>
+          </div>
 
-      {/* 7. AGRICULTURAL EQUIPMENT MARKETPLACE */}
-      <section className="py-20 sm:py-24 bg-[#162C22] text-[#F5F3E8] border-t border-white/10">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6">
-          <EquipmentShowcase />
-        </div>
-      </section>
-
-      {/* 8. FINANCIAL PLANNING — ACTUAL VS PROJECTED & BREAK-EVEN */}
-      <section className="py-20 sm:py-24 bg-[#F5F3E8] text-[#10251C]">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-          <div className="lg:col-span-6 space-y-4">
-            <span className="font-mono text-[11px] uppercase tracking-wider text-[#896044]">
-              Financial Planning · Illustrative 2-Acre Example
-            </span>
-            <h2
-              style={{ fontFamily: "Manrope, sans-serif" }}
-              className="text-[32px] sm:text-[40px] font-bold leading-tight"
-            >
-              Know your break-even before sowing.
+          <div className="lg:col-span-7">
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#BCEB68]">{copy.localEquipment}</p>
+            <h2 id="equipment-title" className="mt-4 max-w-xl text-3xl font-semibold leading-tight tracking-[-0.03em] sm:text-4xl">
+              {copy.equipmentHeadline}
             </h2>
-            <p className="text-[15px] text-[#10251C]/80 leading-relaxed">
-              Separate confirmed actual expenses (such as booked equipment rentals) from projected
-              input costs, and stress-test Low, Base, and High revenue scenarios without profit
-              guarantees.
+            <p className="mt-4 max-w-xl leading-7 text-white/75">
+              {copy.equipmentBody}
             </p>
-            <Link
-              href="/budget"
-              className="px-5 py-3 rounded-xl bg-[#10251C] text-[#F5F3E8] text-[14px] font-semibold inline-flex items-center gap-2 hover:opacity-95"
-            >
-              <Calculator className="w-4 h-4 text-[#BCEB68]" />
-              <span>Open Budget & Break-Even Planner</span>
-              <ArrowRight className="w-4 h-4" />
-            </Link>
-          </div>
-
-          <div className="lg:col-span-6 rounded-2xl bg-white border border-[#10251C]/12 p-6 shadow-sm space-y-4">
-            <div className="flex items-center justify-between border-b border-[#10251C]/10 pb-3">
-              <div>
-                <p className="font-mono text-[10px] uppercase tracking-wider text-[#896044]">
-                  Illustrative Budget Summary (2 Acres)
-                </p>
-                <p className="text-[17px] font-bold">Actual vs. Projected Breakdown</p>
-              </div>
-              <span className="font-mono text-[11px] px-2.5 py-1 rounded-full bg-[#F5F3E8] text-[#896044]">
-                Editable in Planner
-              </span>
+            <div className="mt-7 flex flex-wrap gap-3">
+              <Link href="/rentals" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#BCEB68] px-4 font-semibold text-[#10251C] transition hover:bg-[#c9ee84]">
+                {copy.findRent} <ArrowRight className="h-4 w-4" />
+              </Link>
+              <Link href="/marketplace" className="inline-flex min-h-11 items-center rounded-xl border border-white/30 px-4 font-semibold text-white transition hover:bg-white/10">
+                {copy.buySell}
+              </Link>
             </div>
-
-            <div className="grid grid-cols-2 gap-3 text-[13px]">
-              <div className="rounded-xl bg-[#F5F3E8] p-3.5">
-                <p className="font-mono text-[10px] uppercase text-[#896044]">Total Active Costs</p>
-                <p className="text-[20px] font-bold text-[#10251C] mt-1">₹30,200</p>
-                <p className="text-[11px] text-[#10251C]/70 mt-0.5">Actual ₹300 · Projected ₹29,900</p>
-              </div>
-              <div className="rounded-xl bg-[#F5F3E8] p-3.5">
-                <p className="font-mono text-[10px] uppercase text-[#896044]">Calculated Break-Even</p>
-                <p className="text-[20px] font-bold text-[#10251C] mt-1">₹1,510 / qtl</p>
-                <p className="text-[11px] text-[#10251C]/70 mt-0.5">Break-even yield: 15.1 q</p>
-              </div>
-            </div>
-
-            <p className="text-[11px] font-mono text-[#10251C]/65">
-              Note: Historical mandi prices are reference inputs only, not guaranteed farmgate prices.
-            </p>
           </div>
         </div>
       </section>
 
-      {/* 9. FINAL CALL TO ACTION */}
-      <section className="relative min-h-[65vh] flex items-center overflow-hidden bg-[#10251C] text-[#F5F3E8]">
-        <img
-          src="/images/chapter8-sunrise.jpg"
-          alt="Golden sunrise over healthy green agricultural fields"
-          className="absolute inset-0 w-full h-full object-cover opacity-55 pointer-events-none"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#10251C] via-[#10251C]/55 to-[#10251C]/35" />
-
-        <div className="relative z-10 max-w-[1280px] mx-auto w-full px-4 sm:px-6 py-24 text-center space-y-6">
-          <h2
-            style={{ fontFamily: "Manrope, sans-serif" }}
-            className="text-[36px] sm:text-[50px] font-bold leading-tight max-w-3xl mx-auto"
-          >
-            The future of farming grows from informed decisions.
-          </h2>
-          <p className="text-[16px] sm:text-[18px] text-[#F5F3E8]/90 max-w-xl mx-auto">
-            Set up your farm profile, review your Soil Health Card, and plan your next season with
-            transparent evidence.
-          </p>
-          <div className="flex flex-wrap items-center justify-center gap-3.5 pt-2">
-            <Link
-              href="/farm"
-              className="px-7 py-3.5 rounded-xl bg-[#BCEB68] text-[#10251C] font-semibold text-[15px] inline-flex items-center gap-2 hover:brightness-95 transition-all"
-            >
-              <span>Analyze My Farm</span>
-              <ArrowRight className="w-4 h-4" />
-            </Link>
-            <Link
-              href="/dashboard"
-              className="px-7 py-3.5 rounded-xl bg-[#10251C]/80 text-[#F5F3E8] border border-white/25 font-semibold text-[15px] hover:bg-[#10251C] transition-all"
-            >
-              Open Farm Command Center
-            </Link>
+      <section className="px-5 py-14 sm:px-8 sm:py-16">
+        <div className="mx-auto flex max-w-[1180px] flex-col items-start justify-between gap-5 border-b border-[#10251C]/15 pb-10 sm:flex-row sm:items-center">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#896044]">{copy.begin}</p>
+            <h2 className="mt-2 text-2xl font-semibold tracking-[-0.02em]">{copy.profile}</h2>
           </div>
+          <Link href="/farm" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#10251C] px-4 font-semibold text-white transition hover:bg-[#1a3a2c]">
+            {copy.addField} <ArrowRight className="h-4 w-4 text-[#BCEB68]" />
+          </Link>
         </div>
       </section>
     </div>
