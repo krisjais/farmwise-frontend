@@ -668,6 +668,7 @@ function LoginPanelContent() {
                   {[
                     { id: "u_meera" as const, label: "Farmer", dest: safeNext ?? "/farm" },
                     { id: "u_suresh" as const, label: "Owner", dest: safeNext ?? "/owner" },
+                    { id: "u_bidkin_owner" as const, label: "Bidkin Owner", dest: "/owner" },
                     { id: "u_admin" as const, label: "Admin", dest: "/admin" },
                   ].map((d) => (
                   <button

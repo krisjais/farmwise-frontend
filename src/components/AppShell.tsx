@@ -33,7 +33,7 @@ import { rentalText } from "@/lib/rentalText";
 import type { DeliveryUpdate } from "@/lib/tracking";
 
 const DEMO_ACCOUNTS: Array<{
-  id: "u_meera" | "u_suresh" | "u_kiran" | "u_reviewer" | "u_admin";
+  id: "u_meera" | "u_suresh" | "u_kiran" | "u_bidkin_owner" | "u_reviewer" | "u_admin";
   label: string;
   role: string;
   initials: string;
@@ -41,6 +41,7 @@ const DEMO_ACCOUNTS: Array<{
   { id: "u_meera", label: "Meera Jadhav", role: "Farmer (2 acres)", initials: "MJ" },
   { id: "u_suresh", label: "Suresh Patil", role: "Equipment Owner", initials: "SP" },
   { id: "u_kiran", label: "Kiran Shinde", role: "Competing Renter", initials: "KS" },
+  { id: "u_bidkin_owner", label: "Ramesh Pawar", role: "Bidkin Equipment Owner", initials: "RP" },
   { id: "u_reviewer", label: "Dr. Kulkarni", role: "Local Reviewer", initials: "DK" },
   { id: "u_admin", label: "Anjali Deshmukh", role: "Administrator", initials: "AD" },
 ];

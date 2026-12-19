@@ -47,7 +47,7 @@ interface FarmWiseContextValue {
   setLocale: (loc: LocaleCode) => Promise<void>;
   login: (contact: string, password: string) => Promise<AuthActionResult>;
   register: (input: RegisterInput) => Promise<AuthActionResult>;
-  demoLogin: (userId: "u_meera" | "u_suresh" | "u_kiran" | "u_reviewer" | "u_admin") => Promise<SessionUser | null>;
+  demoLogin: (userId: "u_meera" | "u_suresh" | "u_kiran" | "u_bidkin_owner" | "u_reviewer" | "u_admin") => Promise<SessionUser | null>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -268,7 +268,7 @@ export function FarmWiseProvider({ children }: { children: React.ReactNode }) {
   );
 
   const demoLogin = useCallback(
-    async (userId: "u_meera" | "u_suresh" | "u_kiran" | "u_reviewer" | "u_admin"): Promise<SessionUser | null> => {
+    async (userId: "u_meera" | "u_suresh" | "u_kiran" | "u_bidkin_owner" | "u_reviewer" | "u_admin"): Promise<SessionUser | null> => {
       const res = await fetch("/api/v1/auth/demo-login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
