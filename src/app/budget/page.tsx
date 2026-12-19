@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Save, Tractor, CheckCircle2, Volume2, Square, ArrowRight } from "lucide-react";
+import { Save, Tractor, CheckCircle2, Volume2, Square, ArrowRight, Plus, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { ActiveFarmBar, type ActiveFieldOption } from "@/components/ActiveFarmBar";
 import { SectionBanner } from "@/components/DashboardWidgets";
@@ -21,7 +21,7 @@ const DEFAULT_LINES: CostLine[] = [
   { id: "labour", category: "labour", label: "Transplanting & weeding labour", amountPaise: 1450000, active: true },
   { id: "inputs", category: "inputs", label: "Fertiliser & micronutrients", amountPaise: 680000, active: true },
   { id: "transport", category: "transport", label: "Mandi transport & bags", amountPaise: 420000, active: true },
-  { id: "pipe_est", category: "equipment_estimate", label: "Irrigation pipe hire (estimated)", amountPaise: 50000, active: true },
+  { id: "pipe_est", category: "equipment_estimate", equipmentCategory: "pipes", label: "Irrigation pipe hire (estimated)", amountPaise: 50000, active: true },
 ];
 
 export default function BudgetPage() {
@@ -42,6 +42,11 @@ export default function BudgetPage() {
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [speaking, setSpeaking] = useState(false);
+  const [expenseLabel, setExpenseLabel] = useState("");
+  const [expenseAmount, setExpenseAmount] = useState("");
+  const [expenseCategory, setExpenseCategory] = useState<CostLine["category"]>("other");
+  const [equipmentCategory, setEquipmentCategory] = useState<NonNullable<CostLine["equipmentCategory"]>>("tractor");
+  const [expenseIsActual, setExpenseIsActual] = useState(false);
 
   const handleFieldResolved = useCallback((field: ActiveFieldOption | null) => {
     setActiveField(field);
@@ -149,6 +154,28 @@ export default function BudgetPage() {
 
   const handleToggleLine = (id: string) => {
     setCostLines((prev) => prev.map((l) => (l.id === id ? { ...l, active: !l.active } : l)));
+  };
+
+  const handleAddExpense = () => {
+    const label = expenseLabel.trim();
+    const amount = Number(expenseAmount);
+    if (!label || !Number.isFinite(amount) || amount < 0) return;
+    setCostLines((prev) => [...prev, {
+      id: `manual_${Date.now()}`,
+      category: expenseCategory,
+      ...(expenseCategory === "equipment_estimate" ? { equipmentCategory } : {}),
+      label,
+      amountPaise: Math.round(amount * 100),
+      active: true,
+      isActual: expenseIsActual,
+    }]);
+    setExpenseLabel("");
+    setExpenseAmount("");
+    setExpenseIsActual(false);
+  };
+
+  const handleRemoveExpense = (id: string) => {
+    setCostLines((prev) => prev.filter((line) => line.id !== id || !line.id.startsWith("manual_")));
   };
 
   const handleSaveScenario = async () => {
@@ -340,12 +367,80 @@ export default function BudgetPage() {
             <div className="border-t border-[#DCE7E1] pt-4 space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-[14px] font-bold text-[#062756]">Cost lines (₹)</h3>
-                <span className="text-[12px] text-[#5C728A]">Uncheck to exclude</span>
+                <span className="text-[12px] text-[#5C728A]">Only checked costs count in profit</span>
               </div>
 
+              <div className="rounded-xl border border-[#CBE6DC] bg-[#F7FBF9] p-3 space-y-3">
+                <p className="text-[13px] font-semibold text-[#062756]">Add a farm expense</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input
+                    aria-label="Expense name"
+                    value={expenseLabel}
+                    onChange={(event) => setExpenseLabel(event.target.value)}
+                    placeholder="e.g. Tractor hire, diesel, harvesting"
+                    className="h-10 px-3 rounded-lg bg-white border border-[#DCE7E1] text-[13px] text-[#062756]"
+                  />
+                  <input
+                    aria-label="Expense amount in rupees"
+                    type="number"
+                    min="0"
+                    step="50"
+                    value={expenseAmount}
+                    onChange={(event) => setExpenseAmount(event.target.value)}
+                    placeholder="Amount (₹)"
+                    className="h-10 px-3 rounded-lg bg-white border border-[#DCE7E1] text-[13px] text-[#062756]"
+                  />
+                  <select
+                    aria-label="Expense category"
+                    value={expenseCategory}
+                    onChange={(event) => setExpenseCategory(event.target.value as CostLine["category"])}
+                    className="h-10 px-3 rounded-lg bg-white border border-[#DCE7E1] text-[13px] text-[#062756]"
+                  >
+                    <option value="equipment_estimate">Equipment hire estimate</option>
+                    <option value="seed">Seeds</option>
+                    <option value="labour">Labour</option>
+                    <option value="inputs">Fertiliser / pesticides / inputs</option>
+                    <option value="irrigation">Irrigation</option>
+                    <option value="transport">Transport</option>
+                    <option value="other">Other expense</option>
+                  </select>
+                  {expenseCategory === "equipment_estimate" && (
+                    <select
+                      aria-label="Equipment type"
+                      value={equipmentCategory}
+                      onChange={(event) => setEquipmentCategory(event.target.value as NonNullable<CostLine["equipmentCategory"]>)}
+                      className="h-10 px-3 rounded-lg bg-white border border-[#DCE7E1] text-[13px] text-[#062756]"
+                    >
+                      <option value="tractor">Tractor</option>
+                      <option value="pump">Water pump</option>
+                      <option value="pipes">Irrigation pipes</option>
+                      <option value="generator">Generator</option>
+                    </select>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="inline-flex items-center gap-2 text-[12px] text-[#45617B]">
+                    <input type="checkbox" checked={expenseIsActual} onChange={(event) => setExpenseIsActual(event.target.checked)} className="accent-[#007A6E]" />
+                    Already paid (actual expense)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleAddExpense}
+                    disabled={!expenseLabel.trim() || !expenseAmount || !Number.isFinite(Number(expenseAmount)) || Number(expenseAmount) < 0}
+                    className="h-9 px-3 rounded-lg bg-[#007A6E] text-white text-[12px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+                  >
+                    <Plus className="w-4 h-4" /> Add expense
+                  </button>
+                </div>
+              </div>
+
+              <p className="text-[12px] text-[#8A5A13] bg-[#FFF8E8] border border-[#F4E2B8] rounded-lg px-3 py-2">
+                Profit is only as complete as the costs entered. Add tractor hire, fuel, spraying, harvesting and any other costs that apply to your farm.
+              </p>
+
               {costLines.map((line) => (
+                <React.Fragment key={line.id}>
                 <div
-                  key={line.id}
                   className={`flex items-center justify-between gap-3 p-3 rounded-xl border ${
                     line.category === "equipment_rental"
                       ? "bg-[#ECFAD9]/60 border-[#C7EE94]"
@@ -359,8 +454,11 @@ export default function BudgetPage() {
                       onChange={() => handleToggleLine(line.id)}
                       className="w-4 h-4 accent-[#007A6E]"
                     />
-                    <span className={`text-[13px] font-medium truncate ${line.active ? "text-[#062756]" : "text-[#5C728A] line-through"}`}>
-                      {line.label}
+                    <span className="min-w-0">
+                      <span className={`block text-[13px] font-medium truncate ${line.active ? "text-[#062756]" : "text-[#5C728A] line-through"}`}>
+                        {line.label}
+                      </span>
+                      <span className="block text-[10px] uppercase tracking-wide text-[#6D8296]">{line.isActual || line.category === "equipment_rental" ? "Actual cost" : "Estimate"}</span>
                     </span>
                   </label>
                   <div className="flex items-center gap-2 shrink-0">
@@ -373,8 +471,28 @@ export default function BudgetPage() {
                       onChange={(e) => handleCostChange(line.id, Number(e.target.value))}
                       className="w-28 h-9 px-2.5 rounded-lg bg-white border border-[#DCE7E1] text-[14px] font-mono-figures text-right text-[#062756] disabled:opacity-75"
                     />
+                    {line.id.startsWith("manual_") && (
+                      <button type="button" aria-label={`Remove ${line.label}`} onClick={() => handleRemoveExpense(line.id)} className="p-2 text-[#71849A] hover:text-[#DC2626]">
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
                   </div>
                 </div>
+                {line.category === "equipment_estimate" && line.active && (
+                  <div className="-mt-2 mb-1 pl-7">
+                    {planId ? (
+                      <Link
+                        href={`/rentals?category=${encodeURIComponent(line.equipmentCategory ?? "all")}&planId=${encodeURIComponent(planId)}&replaceLineId=${encodeURIComponent(line.id)}`}
+                        className="text-[12px] font-semibold text-[#007A6E] hover:underline inline-flex items-center gap-1"
+                      >
+                        Find {line.equipmentCategory ?? "equipment"} and replace this estimate <ArrowRight className="w-3.5 h-3.5" />
+                      </Link>
+                    ) : (
+                      <span className="text-[11px] text-[#71849A]">Save this plan to link a rental booking to this estimate.</span>
+                    )}
+                  </div>
+                )}
+                </React.Fragment>
               ))}
 
               <div className="pt-2 space-y-1">
@@ -390,11 +508,11 @@ export default function BudgetPage() {
             </div>
 
             <Link
-              href={`/rentals?category=pipes${planId ? `&planId=${encodeURIComponent(planId)}` : ""}${planId && costLines.some((line) => line.id === "pipe_est" && line.active) ? "&replaceLineId=pipe_est" : ""}`}
+              href={`/rentals${planId ? `?planId=${encodeURIComponent(planId)}` : ""}`}
               className="w-full h-10 rounded-lg bg-[#062756] hover:bg-[#0B3570] text-white text-[13px] font-semibold flex items-center justify-center gap-2 transition-colors"
             >
               <Tractor className="w-4 h-4 text-[#86EFAC]" strokeWidth={1.75} />
-              <span>Find cheaper equipment to replace estimate</span>
+              <span>Browse equipment rentals</span>
               <ArrowRight className="w-4 h-4" strokeWidth={1.75} />
             </Link>
           </div>
