@@ -50,6 +50,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { user, locale, setLocale, demoLogin, logout, t } = useFarmWise();
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [demoLoginError, setDemoLoginError] = useState<string | null>(null);
   const [notifOpen, setNotifOpen] = useState(false);
   const [deliveryUpdates, setDeliveryUpdates] = useState<{ userId: string; updates: DeliveryUpdate[] } | null>(null);
   const updates = deliveryUpdates?.userId === user?.id ? deliveryUpdates?.updates ?? [] : [];
@@ -480,6 +481,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       Demo accounts
                     </p>
                   </div>
+                  {demoLoginError && (
+                    <p role="alert" className="mx-2 mt-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] leading-relaxed text-amber-900">
+                      {demoLoginError}
+                    </p>
+                  )}
                   <div className="py-1 space-y-0.5">
                     {DEMO_ACCOUNTS.map((acc) => {
                       const active = user?.id === acc.id;
@@ -488,8 +494,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                           key={acc.id}
                           type="button"
                           onClick={async () => {
-                            await demoLogin(acc.id);
-                            setAccountMenuOpen(false);
+                            setDemoLoginError(null);
+                            const session = await demoLogin(acc.id);
+                            if (session) {
+                              setAccountMenuOpen(false);
+                            } else {
+                              setDemoLoginError("Demo access is unavailable. The server may have demo mode disabled or the demo accounts may not be seeded.");
+                            }
                           }}
                           className={`w-full text-left px-3 py-2 rounded-lg flex items-center justify-between text-[13px] transition-colors cursor-pointer ${
                             active

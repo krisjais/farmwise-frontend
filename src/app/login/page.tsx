@@ -674,7 +674,11 @@ function LoginPanelContent() {
                     key={d.id}
                     type="button"
                     onClick={async () => {
-                      await demoLogin(d.id);
+                      const session = await demoLogin(d.id);
+                      if (!session) {
+                        setErrorMsg("Demo access is unavailable. The server may have demo mode disabled or the demo accounts may not be seeded.");
+                        return;
+                      }
                       router.push(d.dest);
                     }}
                     className="h-6 px-2.5 rounded-full bg-[#F4F8F6] hover:bg-[#E2F4CE] text-[11px] font-semibold text-[#062756] transition-colors cursor-pointer"
