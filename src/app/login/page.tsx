@@ -676,7 +676,9 @@ function LoginPanelContent() {
                     onClick={async () => {
                       const session = await demoLogin(d.id);
                       if (!session) {
-                        setErrorMsg("Demo access is unavailable. The server may have demo mode disabled or the demo accounts may not be seeded.");
+                        setErrorMsg(d.id === "u_admin"
+                          ? "Demo admin sign-in is disabled on the live site. Use the live admin credentials instead."
+                          : "Demo access is unavailable. The server may have demo logins disabled or the demo accounts may not be seeded.");
                         return;
                       }
                       router.push(d.dest);

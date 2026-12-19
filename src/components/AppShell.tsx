@@ -499,7 +499,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                             if (session) {
                               setAccountMenuOpen(false);
                             } else {
-                              setDemoLoginError("Demo access is unavailable. The server may have demo mode disabled or the demo accounts may not be seeded.");
+                              setDemoLoginError(["u_admin", "u_reviewer"].includes(acc.id)
+                                ? "Demo admin and reviewer accounts are disabled on the live site. Use the live admin account for administration."
+                                : "Demo access is unavailable. The server may have demo logins disabled or the demo accounts may not be seeded.");
                             }
                           }}
                           className={`w-full text-left px-3 py-2 rounded-lg flex items-center justify-between text-[13px] transition-colors cursor-pointer ${
